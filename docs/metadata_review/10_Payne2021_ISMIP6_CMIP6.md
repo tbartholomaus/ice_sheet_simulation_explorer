@@ -13,6 +13,10 @@ Both are published with each configuration's control run subtracted.
 2. **Map the pre-publication configuration names after verifying them.**
 3. **Make it a separate study, weighted as ISMIP6.**
 
+**Later decisions (user, 2026-11-24):**
+- **Control-run toggle.** The app's "Control runs" control shows Payne as published, control removed, by default, as for Seroussi 2020 and Goelzer 2020. "Kept" shows the reconstruction with the control added back (decision 1). **Superseded (user, 2026-12-03):** the default is now "No control subtracted" (control added back); "Control run subtracted, as published" is the other option. The bundled file holds both series.
+- **Weight.** Each Payne label is now weighted as **its own study** (one typical ISMIP6 configuration), replacing decision 3's ISMIP6 weighting. The app and the notebook agree.
+
 ---
 
 ## 1. What was done and verified
@@ -25,12 +29,13 @@ Both are published with each configuration's control run subtracted.
 | 4 | **Counts.** Antarctica: 43 runs from 7 configurations (Table 1). Greenland: 69 runs from 16 configurations (Table 2; expb01, 14 runs = the 14 standard groups). |
 | 5 | **Model metadata.** Every configuration is a Seroussi 2020 (AIS) or Goelzer 2020 (GIS) configuration, so each row copies that study's reviewed row (reviews 01, 02). A test checks that every class matches. |
 | 6 | **Forcing.** The ESMs are CMIP6 identifiers already. Ocean sensitivity is **Medium**: P21 doesn't vary it, and the CMIP6 runs use ISMIP6's median settings. Regional climate model: Antarctica "None (AOGCM output used directly)"; Greenland **MARv3.9**. P21 says only "the MAR regional climate model of Greenland (Fettweis et al., 2013)"; the version is from Goelzer et al. 2025: "Forcing with MAR version 3.9 was produced for ISMIP6". |
-| 7 | **App.** "Payne 2021 (ISMIP6 AIS, CMIP6)" and "Payne 2021 (ISMIP6 GIS, CMIP6)", in publication order after DeConto 2021, coloured #66a61e (CIEDE2000 ≥ 20.8 against every other study). Both are in `ISMIP6_STUDIES`, so each run weighs 1, and both are unchecked by default. The notebook adds them as extra sources. |
+| 7 | **App.** "Payne 2021 (ISMIP6 AIS, CMIP6)" and "Payne 2021 (ISMIP6 GIS, CMIP6)", in publication order after DeConto 2021, coloured #66a61e (CIEDE2000 ≥ 20.8 against every other study). Each weighs as its own study (later decisions, above), and both are unchecked by default. The notebook adds them as extra sources. |
 
 **How the control is added back (item 2).** The method is exactly that of the app's builders for Seroussi 2020 and Goelzer 2020 (`utilities/data_loader.py`, `remove_ctrl=False`):
 - **Antarctica:** raw = P21 + `ctrl_proj_<open|std>` ivaf × ρᵢ, from the Seroussi 2020 archive. In that archive, raw − minus-control equals the control exactly (difference 0.0), and the P21 and control time axes are identical. The result is joined to `hist_<open|std>`.
 - **Greenland:** raw = P21 + (control − control at 2015), from the Goelzer 2020 archive, joined to the historical run.
 - **Both:** rebased to 0 at 2015.
+- **Control removed (the toggle's default):** the published series itself. For Antarctica it continues from the end of the historical run; for Greenland it's joined to the historical run as for the raw series. Rebased to 0 at 2015.
 - **Check:** the historical segments equal the app's existing runs for the same configurations to within 10⁻¹³ Gt.
 
 **Caveat.** P21's Antarctic files give "limnsw" (land ice mass not displacing seawater, Gt), while the controls are ivaf × ρᵢ. These are the same quantity in ISMIP6, but the two archives compute them separately. Any difference would show as a small offset from 2016, which the 2015 rebasing doesn't remove. Proving the reconstruction exact would need P21's raw runs, which are on GHub behind a login.

@@ -9,7 +9,7 @@ from plotly.subplots import make_subplots
 import analysis as A
 import user_data as U
 import metadata as M
-from data import COLOR_MAPS, DEFAULT_OBS, DIM_LABEL, OBS_PRODUCTS, GT_TO_MM_SLE, ICE_SHEET_NAMES, ICE_SHEETS, RUNS
+from data import COLOR_MAPS, DEFAULT_CTRL, DEFAULT_OBS, DIM_LABEL, OBS_PRODUCTS, GT_TO_MM_SLE, ICE_SHEET_NAMES, ICE_SHEETS, RUNS
 
 # Characteristics whose categories have a natural order: the bias section
 # shows these top to bottom in that order, whatever their bias, rather than
@@ -119,9 +119,9 @@ def obs_name(obs):
     return f"{OBS_PRODUCTS[obs]['label']} observed (±2σ)"
 
 
-def rates_figure(valid, lo, hi, dim, units, show_medians, obs=DEFAULT_OBS, users=()):
+def rates_figure(valid, lo, hi, dim, units, show_medians, obs=DEFAULT_OBS, users=(), ctrl=DEFAULT_CTRL):
     f, rate_label, _ = units_info(units)
-    rates = A.run_rates(lo, hi)
+    rates = A.run_rates(lo, hi, ctrl)
     ok = valid & np.isfinite(rates)
     w = A.run_weights(ok)
     sizes, alphas = _point_style(ok)
@@ -223,7 +223,7 @@ def _user_rates(fig, row, u, x, names, grid, rate_label, show_medians, k):
 
 TS_MAX_OUTER_BANDS = 8
 
-def timeseries_figure(valid, lo, hi, dim, units, obs=DEFAULT_OBS, users=(), view_x=None):
+def timeseries_figure(valid, lo, hi, dim, units, obs=DEFAULT_OBS, users=(), view_x=None, ctrl=DEFAULT_CTRL):
     """`view_x`: the x range the user last panned/zoomed to for this window
     (from the browser), so rebuilding for another control keeps their view;
     None opens on the averaging window +/- TS_PAD_YEARS."""
@@ -238,7 +238,7 @@ def timeseries_figure(valid, lo, hi, dim, units, obs=DEFAULT_OBS, users=(), view
         x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
         visible[col].append(y[(x >= view[0]) & (x <= view[1]) & np.isfinite(y)])
     for col, ice in enumerate(ICE_SHEETS, start=1):
-        series = A.timeseries(valid, ice, dim, lo, hi)
+        series = A.timeseries(valid, ice, dim, lo, hi, ctrl)
         for u in users:
             if u.ice_sheet == ice:
                 us = U.timeseries(u, lo, hi)
@@ -348,14 +348,15 @@ def _tick_style(labels, panel_px=NARROWEST_PANEL_PX):
     return -90, int(max(8, min(12, slot - 2)))
 
 
-def change_2100_figure(valid, dim, units, users=(), matched=None, users_matched=None):
+def change_2100_figure(valid, dim, units, users=(), matched=None, users_matched=None, ctrl=DEFAULT_CTRL):
     """Weighted box (5/25/50/75/95) of 2015->2100 change per group.
     `matched` (bool mask over RUNS, or None for no filter): each group then
     gets a faint outlined box of all its runs beside a solid box of just the
     runs that match observations, so the effect of the filter is visible.
     `users_matched`: {upload label: bool mask over its simulations}."""
     f, _, cum_label = units_info(units)
-    ok = valid & np.isfinite(A.CHANGE_2100)
+    change = A.CHANGE_2100[ctrl]
+    ok = valid & np.isfinite(change)
     filt = matched is not None
     w = A.run_weights(ok)
     w_m = A.run_weights(ok & matched) if filt else None
@@ -394,12 +395,12 @@ def change_2100_figure(valid, dim, units, users=(), matched=None, users_matched=
         fences = []  # every box's 5th and 95th percentiles in this panel
         for idx, (cat, m) in enumerate(cats):
             color = _color(dim, cat)
-            q = A.weighted_quantiles(A.CHANGE_2100[m] * f, w[m], qs)
+            q = A.weighted_quantiles(change[m] * f, w[m], qs)
             add_box(col, cat, q, color, int(m.sum()), "all" if filt else "only")
             fences += [q[0], q[4]]
             if filt and (m & matched).any():
                 mm = m & matched
-                qm = A.weighted_quantiles(A.CHANGE_2100[mm] * f, w_m[mm], qs)
+                qm = A.weighted_quantiles(change[mm] * f, w_m[mm], qs)
                 add_box(col, cat, qm, color, int(mm.sum()), "match")
                 fences += [qm[0], qm[4]]
                 if pair is None and len(cats) + len(users) <= 2:

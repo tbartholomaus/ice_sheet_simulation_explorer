@@ -134,3 +134,5 @@ What each decision weighed:
   - **Option B:** keep them as scenario "Control" but leave them out of the bias analysis.
   - **Option C:** keep them as now.
   - Recommendation: **A**.
+
+**Cross-study note (user decision, 2026-12-03; audit item XG4 / N6):** NORCE CISM is encoded Coulomb-limited in Goelzer 2025 ("based on Schoof (2005)") and Budd in Rahlves 2025 (power law with N, p = 3, q = 1), although both runs come from the same lab. Each encoding follows its own paper, and this is accepted as is. Asking the authors would settle whether the two set-ups really differ.

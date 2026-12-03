@@ -25,7 +25,7 @@
 - The archive's model names match Goelzer's ("renamed models to match publication").
 - The 165 runs match Table 3 apart from #7.
 - The RCP assignment in `ismip6_gis_to_csv` (only exp07 is RCP2.6) matches Table 1.
-- The bundled values are already control-run-corrected ("cr" files), as the paper's numbers are.
+- ~~The bundled values are already control-run-corrected ("cr" files), as the paper's numbers are.~~ **Corrected 2026-11-24:** this was wrong. `ismip6_gis_ctrl.csv.gz` is built with `remove_ctrl=False`: the archive's "cr" series plus each configuration's control drift (control − control in 2015). The paper's control-corrected series are now bundled separately (`ismip6_gis_ctrl_removed.csv.gz`, `remove_ctrl=True`) and are what the app shows by default ("Control runs: Removed"). Every one of the 165 runs differs between the two by 2100 (`test_control_toggle_only_changes_studies_that_remove_their_control`). The metadata encodings are unaffected.
 
 ---
 

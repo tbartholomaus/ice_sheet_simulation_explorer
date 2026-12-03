@@ -29,6 +29,7 @@
 | 2026-11-23 | **Any spin-up nudged to observed ice thickness or surface elevation is "Hybrid (thickness-nudged)"**, whatever the mechanism: friction/melt/SMB adjustment, flux correction, or thickness resets (decided during review 2, D1). Consequence for AIS: **VUW_PISM moves from Spin-up / equilibrium to Hybrid** (its multistage spin-up resets ice thickness to observed values). Nudging to the ice mask only stays Spin-up. | All papers |
 | 2026-11-23 | **Climate models are encoded with their official CMIP model identifiers** through value maps; verbatim spellings stay in the experiments files (review 2, D5). AIS: CSIRO-MK3 → CSIRO-Mk3-6-0. | All papers |
 | 2026-11-23 | **Ocean sensitivity keeps shared Low/Medium/High labels across ice sheets**, with each ice sheet's meaning documented in encoding_rules.csv (review 2, D6). | All papers |
+| 2026-12-03 | **Shared pre-2015 histories stay as they are** (audit item S3). Each projection stays one run, with its historical run joined on, and weights don't change for windows starting before 2015. In such windows, runs that share a history repeat it, so a model with many projections weighs more there. The default 2015–2023 window isn't affected. | All papers |
 
 ---
 

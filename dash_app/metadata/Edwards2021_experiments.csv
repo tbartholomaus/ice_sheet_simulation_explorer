@@ -2,7 +2,8 @@
 # Nature 593, 74-82, https://doi.org/10.1038/s41586-021-03302-y. Gaussian-process emulator (emulandice),
 # not an ice sheet model; Main projections and the risk-averse Antarctic sensitivity test (S11_RISK,
 # experiment ids prefixed RISK_).
-# NOT YET REVIEWED. Experiment metadata as written into the bundled data by utilities/external_sources.py load_edwards2021_ais/_gis().
+# Experiment metadata (scenario) as written into the bundled data by utilities/external_sources.py
+# load_edwards2021_ais/_gis(); not part of the November 2026 detailed review, which covered the ice sheet model studies.
 # How each column is used by the app is in experiment_columns.csv.
 Ice sheet,Experiment,climate_model,scenario,protocol
 AIS,SSP119_s001,FAIR-forced GSAT (no discrete GCM),SSP1-1.9,Main projections (Gaussian process emulator)

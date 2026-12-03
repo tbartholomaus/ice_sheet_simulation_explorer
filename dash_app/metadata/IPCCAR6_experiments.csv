@@ -1,7 +1,9 @@
 # Experiments of IPCC AR6 WG1 Chapter 9 (Fox-Kemper et al. 2021) assessed ice-sheet projections, FACTS framework;
 # data Garner et al. (2021), https://doi.org/10.5281/zenodo.5914710. An assessment, not ice sheet model runs;
 # each experiment is one percentile path of a medium- or low-confidence distribution.
-# NOT YET REVIEWED. Experiment metadata as written into the bundled data by utilities/external_sources.py load_ar6_icesheet().
+# Experiment metadata (scenario, confidence, percentile) as written into the bundled data by
+# utilities/external_sources.py load_ar6_icesheet(); not part of the November 2026 detailed review, which covered the
+# ice sheet model studies.
 # How each column is used by the app is in experiment_columns.csv.
 Ice sheet,Experiment,climate_model,scenario,protocol
 AIS,ssp119_medium_p01,AR6 emulated warming (no discrete GCM),SSP1-1.9,"AR6 medium confidence, 1th percentile path"

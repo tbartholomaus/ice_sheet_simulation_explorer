@@ -88,3 +88,5 @@ Notes:
 - `dash_app/metadata/Goelzer2025_models.csv` (39 reviewed rows) and `Goelzer2025_experiments.csv` (170 forcing combinations), with value maps for scenarios, GCM identifiers (ACCESS1.3 → ACCESS1-3, CSIRO-Mk3.6.0 → CSIRO-Mk3-6-0) and retreat percentiles.
 - New characteristic `regional_climate_model` across studies (app grouping, ANOVA, hover; notebook). New ocean-sensitivity values Very low / Very high.
 - Checks: 65 tests pass. Outside Goelzer 2025, the run table is unchanged in every cell (13,147 runs). The app's Greenland bias analysis runs with both Greenland ensembles (1435 runs, 11 factors), with no console errors.
+
+**Cross-study note (user decision, 2026-12-03; audit item XG4 / N6):** NORCE CISM is encoded Coulomb-limited in Goelzer 2025 ("based on Schoof (2005)") and Budd in Rahlves 2025 (power law with N, p = 3, q = 1), although both runs come from the same lab. Each encoding follows its own paper, and this is accepted as is. Asking the authors would settle whether the two set-ups really differ.

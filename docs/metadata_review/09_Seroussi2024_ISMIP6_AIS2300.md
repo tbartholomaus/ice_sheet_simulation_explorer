@@ -140,7 +140,9 @@ The user chose the recommended option of every decision.
 - **S2:** ocean sensitivity High for DOE_MALI_8km_Ant95 and Medium for the rest, encoded per configuration (`ocean_sensitivity_encoded`). `metadata.py` now supports a per-configuration sensitivity, as it already did for ocean forcing.
 - **S3:** expAE06, 08 and 09 are left out (the loader's default). The app loads 329 runs.
 - **S4:** NORCE_CISM2 at **4 km** (≤5 km), following Appendix C8. IMAU_UFEMISM1–4 at Table 3's 30 km, with a note.
-- **S5:** every configuration counts on its own. In the app, that means S24 is weighted as an **ISMIP6 study** (`data.ISMIP6_STUDIES`): each of its runs counts once, like Seroussi 2020's. Other studies are each scaled to one typical ISMIP6 configuration. The notebook adds S24 as an extra source, which weighs it as one study, unlike the app.
+- **S5:** every configuration counts on its own. In the app, that meant S24 was weighted as an **ISMIP6 study** (`data.ISMIP6_STUDIES`): each of its runs counted once, like Seroussi 2020's.
+  - **Superseded (user, 2026-11-24):** S24 is now weighted as **its own study**, like every study other than Seroussi 2020 and Goelzer 2020: its runs together weigh as one typical ISMIP6 configuration. The app and the notebook now agree.
+- **Control run (user, 2026-11-24):** S24 doesn't subtract its control ("we do not subtract results of the control run"), so the app's "Control runs" toggle leaves it unchanged.
 
 **Also applied:**
 - **Metadata files:** `Seroussi2024_models.csv` (43 rows), `Seroussi2024_experiments.csv` (Table 1 verbatim), and their column map.

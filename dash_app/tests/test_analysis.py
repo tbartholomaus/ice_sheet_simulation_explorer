@@ -101,12 +101,13 @@ def test_stacked_rates_matches_linregress_on_random_ragged_data():
                                    rtol=1e-9, atol=ATOL, equal_nan=True)
 
 
+@pytest.mark.parametrize("ctrl", ["removed", "kept"])
 @pytest.mark.parametrize("lo, hi", [(2015, 2023), (2000, 2020), (2010, 2016)])
-def test_run_rates_matches_linregress_on_bundled_data(lo, hi):
+def test_run_rates_matches_linregress_on_bundled_data(lo, hi, ctrl):
     bounds = np.flatnonzero(np.diff(RUN_ID)) + 1
-    runs = list(zip(np.split(RUN_YEARS, bounds), np.split(RUN_VALS, bounds)))
+    runs = list(zip(np.split(RUN_YEARS, bounds), np.split(RUN_VALS[ctrl], bounds)))
     assert len(runs) == len(RUNS)
-    out = A.run_rates(lo, hi)
+    out = A.run_rates(lo, hi, ctrl)
     assert out.shape == (len(RUNS),)
     np.testing.assert_allclose(out, _linregress_slopes(runs, lo, hi), rtol=1e-9, atol=ATOL, equal_nan=True)
 

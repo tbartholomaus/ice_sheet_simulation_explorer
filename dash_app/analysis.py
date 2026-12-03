@@ -12,8 +12,8 @@ import scipy.stats
 from scipy.stats import linregress
 
 from data import (
-    CATEGORY_ORDER, CUM, DEFAULT_OBS, ICE_SHEET_AREA_M2, IMBIE, IS_ISMIP6, RUN_ID, RUN_VALS, RUN_YEARS, RUNS,
-    SOURCE_LABELS, YEAR_GRID, proj_start,
+    CATEGORY_ORDER, CTRL_OPTIONS, CUM, DEFAULT_CTRL, DEFAULT_OBS, ICE_SHEET_AREA_M2, IMBIE, IS_ISMIP6, RUN_ID,
+    RUN_VALS, RUN_YEARS, RUNS, SOURCE_LABELS, YEAR_GRID, proj_start,
 )
 
 _ICE = RUNS["ice_sheet"].to_numpy()
@@ -32,8 +32,9 @@ def stacked_rates(lo, hi, run_id, years, vals, n_runs):
     the run (0..n_runs-1) point k belongs to, so runs may differ in length
     and time step. Each run's rate equals scipy.stats.linregress on its own
     windowed points (checked in tests/test_analysis.py). Used for the
-    bundled runs (run_rates) and for uploads (user_data.rates)."""
-    m = (years >= lo) & (years <= hi)
+    bundled runs (run_rates) and for uploads (user_data.rates). Missing
+    (NaN) values are skipped."""
+    m = (years >= lo) & (years <= hi) & np.isfinite(vals)
     rid, x, y = run_id[m], years[m], vals[m]
     cnt = np.bincount(rid, minlength=n_runs)
     with np.errstate(invalid="ignore", divide="ignore"):  # runs with no points: 0/0, masked below
@@ -46,12 +47,13 @@ def stacked_rates(lo, hi, run_id, years, vals, n_runs):
 
 
 @lru_cache(maxsize=64)
-def run_rates(lo, hi):
-    """stacked_rates for the bundled runs, one per RUNS row. Cached so a
+def run_rates(lo, hi, ctrl=DEFAULT_CTRL):
+    """stacked_rates for the bundled runs, one per RUNS row, with control
+    runs removed or kept (`ctrl`, a data.CTRL_OPTIONS value). Cached so a
     window a visitor returns to costs nothing (~4 ms otherwise); at most 64
-    windows x 13,902 floats, ~7 MB. Read-only, since every request shares
+    windows x ~14,000 floats, ~7 MB. Read-only, since every request shares
     the cached array."""
-    out = stacked_rates(lo, hi, RUN_ID, RUN_YEARS, RUN_VALS, len(RUNS))
+    out = stacked_rates(lo, hi, RUN_ID, RUN_YEARS, RUN_VALS[ctrl], len(RUNS))
     out.setflags(write=False)
     return out
 
@@ -146,7 +148,7 @@ TS_QUANTILES = (0.05, 0.25, 0.5, 0.75, 0.95)
 TS_END_YEAR = 2100
 
 
-def timeseries(valid, ice_sheet, dim, lo, hi):
+def timeseries(valid, ice_sheet, dim, lo, hi, ctrl=DEFAULT_CTRL):
     """Per category: years and weighted 5/25/50/75/95 % of cumulative change
     rebased to 0 at `lo`, for every year with data through TS_END_YEAR (the
     figure opens on [lo - 6, hi + 6] and the rest is there to pan to). A run with no value at
@@ -155,14 +157,15 @@ def timeseries(valid, ice_sheet, dim, lo, hi):
     2021's implied 2015 zero is filled in by data.py, so it needs neither.)"""
     years = np.arange(YEAR_GRID[0], TS_END_YEAR + 1)
     cols = years - YEAR_GRID[0]
-    base = CUM[:, lo - YEAR_GRID[0]].copy()
+    cum = CUM[ctrl]
+    base = cum[:, lo - YEAR_GRID[0]].copy()
     missing = ~np.isfinite(base)
-    base[missing] = CUM[missing, lo + 1 - YEAR_GRID[0]]
+    base[missing] = cum[missing, lo + 1 - YEAR_GRID[0]]
     ok = valid & np.isfinite(base)
     w = run_weights(ok)
     out = []
     for cat, m in category_masks(ok, ice_sheet, dim):
-        sub = CUM[m][:, cols] - base[m][:, None]
+        sub = cum[m][:, cols] - base[m][:, None]
         q = np.full((len(TS_QUANTILES), len(years)), np.nan)
         n = np.isfinite(sub).sum(axis=0)
         for j in range(len(years)):
@@ -195,29 +198,32 @@ def imbie_timeseries(ice_sheet, lo, hi, obs=DEFAULT_OBS):
 END_YEAR = 2100
 
 
-def change_2015_2100():
-    """Per-run change from 2015 to 2100 (Gt), NaN where unavailable.
-    A run without a 2015 value falls back to 2016 as its baseline (Edwards
-    2021's 2015 zero is filled in by data.py, so it uses 2015 directly)."""
-    end = CUM[:, END_YEAR - YEAR_GRID[0]]
-    base = CUM[:, proj_start - YEAR_GRID[0]].copy()
-    fallback = CUM[:, proj_start + 1 - YEAR_GRID[0]]
+def change_2015_2100(ctrl=DEFAULT_CTRL):
+    """Per-run change from 2015 to 2100 (Gt), NaN where unavailable, with
+    control runs removed or kept (`ctrl`). A run without a 2015 value falls
+    back to 2016 as its baseline (Edwards 2021's 2015 zero is filled in by
+    data.py, so it uses 2015 directly)."""
+    cum = CUM[ctrl]
+    end = cum[:, END_YEAR - YEAR_GRID[0]]
+    base = cum[:, proj_start - YEAR_GRID[0]].copy()
+    fallback = cum[:, proj_start + 1 - YEAR_GRID[0]]
     base[~np.isfinite(base)] = fallback[~np.isfinite(base)]
     return (end - base).astype(float)
 
 
-CHANGE_2100 = change_2015_2100()
+# One array per toggle value: CHANGE_2100[ctrl].
+CHANGE_2100 = {c: change_2015_2100(c) for c in CTRL_OPTIONS}
 
 
 # ── simulations that match observations ───────────────────────────────────
 
-def obs_match(valid, lo, hi, obs, tol_frac):
+def obs_match(valid, lo, hi, obs, tol_frac, ctrl=DEFAULT_CTRL):
     """Runs whose rate over [lo, hi] lies within +/- tol_frac x |observed
     rate| of the IMBIE rate for their ice sheet (a fraction, not an absolute
     tolerance, so one setting suits Antarctica and Greenland, whose rates
     differ about twofold). Returns (bool mask over RUNS, {ice sheet:
     (observed rate, lower bound, upper bound)} in Gt/yr)."""
-    rates = run_rates(lo, hi)
+    rates = run_rates(lo, hi, ctrl)
     keep = np.zeros(len(RUNS), dtype=bool)
     bounds = {}
     for ice_sheet in ("AIS", "GIS"):
@@ -231,11 +237,11 @@ def obs_match(valid, lo, hi, obs, tol_frac):
 
 # ── bias & ANOVA ──────────────────────────────────────────────────────────
 
-def bias(valid, lo, hi, obs=DEFAULT_OBS, area_normalized=False):
+def bias(valid, lo, hi, obs=DEFAULT_OBS, area_normalized=False, ctrl=DEFAULT_CTRL):
     """Run rate minus the IMBIE rate for the run's ice sheet (Gt/yr), or
     per unit area (mm/yr water equivalent: 1 Gt/yr / area[m^2] * 1e12 ==
     mm/yr w.e.) so AIS and GIS can be pooled."""
-    rates = run_rates(lo, hi)
+    rates = run_rates(lo, hi, ctrl)
     b = np.full(len(RUNS), np.nan)
     for ice_sheet in ("AIS", "GIS"):
         m = valid & (_ICE == ice_sheet)

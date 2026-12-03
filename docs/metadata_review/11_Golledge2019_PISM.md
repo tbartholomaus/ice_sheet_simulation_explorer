@@ -10,6 +10,8 @@
 
 **Decision (user, 2026-11-24):** add now, restoring the control.
 
+**Later decision (user, 2026-11-24):** the app's "Control runs" control shows Golledge as published, control removed, by default, as for the ISMIP6 2020 ensembles. "Kept" shows the series with the control restored (item 3). **Superseded (user, 2026-12-03):** the default is now "No control subtracted" (control restored); "Control run subtracted, as published" is the other option. The bundled file holds both series.
+
 ---
 
 ## 1. What was done and verified

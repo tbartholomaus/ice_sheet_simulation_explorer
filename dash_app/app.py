@@ -33,7 +33,7 @@ import analysis as A  # noqa: E402
 import figures as F  # noqa: E402
 import user_data as U  # noqa: E402
 from data import (  # noqa: E402
-    ANOVA_CHARACTERISTICS, BIAS_ELIGIBLE, COMPOSITE_DIM, DEFAULT_OBS, EMULATION_SOURCES, ICE_SHEET_AREA_M2, DIM_LABEL, GROUP_DIMENSIONS, OBS_PRODUCTS, RUNS, SOURCE_COLOR, SOURCE_DEFAULT_CHECKED,
+    ANOVA_CHARACTERISTICS, BIAS_ELIGIBLE, COMPOSITE_DIM, DEFAULT_CTRL, DEFAULT_OBS, EMULATION_SOURCES, ICE_SHEET_AREA_M2, DIM_LABEL, GROUP_DIMENSIONS, OBS_PRODUCTS, RUNS, SOURCE_COLOR, SOURCE_DEFAULT_CHECKED,
     SOURCE_LABELS,
 )
 
@@ -153,6 +153,14 @@ sidebar = html.Aside(className="sidebar", children=[
         options=[{"label": p["label"], "value": k} for k, p in OBS_PRODUCTS.items()]),
         "Selecting IMBIE2 reduces the averaging window to end at 2020 due to data availability. Manually move "
         "the averaging window back to end at 2023 after re-selecting IMBIE3."),
+    control("Control runs", dcc.RadioItems(
+        id="ctrl", className="segmented", value=DEFAULT_CTRL, inline=True,
+        options=[{"label": "No control subtracted", "value": "kept"},
+                 {"label": "Control run subtracted, as published", "value": "removed"}]),
+        "No control subtracted (the default) shows every study with its model drift included, like the "
+        "observations. Seroussi 2020, Goelzer 2020, Payne 2021 and Golledge 2019 subtract each run's unforced "
+        "control run to remove model drift; \u201cControl run subtracted, as published\u201d shows them that way. "
+        "The other studies don't subtract a control, or have none, and are the same either way."),
     control("Display", dcc.Checklist(
         id="medians", className="toggle", value=["on"], options=[{"label": "Show medians", "value": "on"}])),
     html.Div(className="sidebar-foot", children=[
@@ -486,6 +494,8 @@ intro_modal = html.Div(id="intro-modal", className="modal-backdrop", style={"dis
                          "in the ", _metadata_link("metadata files"), "."]),
             _intro_item("Units", "mass change in gigatonnes, or the equivalent contribution to sea level."),
             _intro_item("Observations", "compare against IMBIE3 (through 2023) or IMBIE2 (through 2020)."),
+            _intro_item("Control runs", "show every study with its model drift included (the default), or "
+                        "with the unforced control run subtracted where the authors subtract it, as published."),
             _intro_item("Display", "show or hide each group's median."),
         ]),
         html.P("Hover over any plot for details. You can reopen this introduction with “About this app” at "
@@ -554,38 +564,39 @@ def _years(value, obs):
 @app.callback(Output("rates-graph", "figure"),
               Input("years", "value"), Input("sources", "value"), Input("groupby", "value"),
               Input("units", "value"), Input("medians", "value"), Input("obs", "value"), Input("collapse", "value"),
-              Input("user-data", "data"))
-def _rates(years, sources, groupby, units, medians, obs, collapse, user):
+              Input("user-data", "data"), Input("ctrl", "value"))
+def _rates(years, sources, groupby, units, medians, obs, collapse, user, ctrl):
     lo, hi = clamp_window(years, obs)
     return F.rates_figure(A.checked_mask(sources or []), lo, hi, _dim(groupby, bool(collapse)), units, bool(medians),
-                          obs, U.from_store(user))
+                          obs, U.from_store(user), ctrl)
 
 
 @app.callback(Output("ts-graph", "figure"),
               Input("years", "value"), Input("sources", "value"), Input("groupby", "value"), Input("units", "value"),
-              Input("obs", "value"), Input("collapse", "value"), Input("user-data", "data"),
+              Input("obs", "value"), Input("collapse", "value"), Input("user-data", "data"), Input("ctrl", "value"),
               State("ts-view", "data"))
-def _timeseries(years, sources, groupby, units, obs, collapse, user, view):
+def _timeseries(years, sources, groupby, units, obs, collapse, user, ctrl, view):
     lo, hi = clamp_window(years, obs)
     valid = A.checked_mask(sources or [])
     # A rebuild for any control other than the window keeps the user's view;
     # an explicit range in a new figure would otherwise override uirevision.
     view_x = view["x"] if view and view.get("x") and (view.get("lo"), view.get("hi")) == (lo, hi) else None
-    return F.timeseries_figure(valid, lo, hi, _dim(groupby, bool(collapse)), units, obs, U.from_store(user), view_x)
+    return F.timeseries_figure(valid, lo, hi, _dim(groupby, bool(collapse)), units, obs, U.from_store(user), view_x,
+                               ctrl)
 
 
 @app.callback(Output("y2100-graph", "figure"), Output("y2100-graph", "style"), Output("y2100-note", "children"),
               Output("match-readout", "children"),
               Input("years", "value"), Input("sources", "value"), Input("groupby", "value"), Input("units", "value"),
               Input("obs", "value"), Input("collapse", "value"), Input("user-data", "data"),
-              Input("match-filter", "value"), Input("match-tol", "value"))
-def _change2100(years, sources, groupby, units, obs, collapse, user, match_on, tol_pct):
+              Input("match-filter", "value"), Input("match-tol", "value"), Input("ctrl", "value"))
+def _change2100(years, sources, groupby, units, obs, collapse, user, match_on, tol_pct, ctrl):
     lo, hi = clamp_window(years, obs)
     valid = A.checked_mask(sources or [])
     gaps = []
     for pub in sorted(set(RUNS.loc[valid, "publication"])):
         m = valid & (RUNS["publication"] == pub).to_numpy()
-        n_missing = int((~np.isfinite(A.CHANGE_2100[m])).sum())
+        n_missing = int((~np.isfinite(A.CHANGE_2100[ctrl][m])).sum())
         if n_missing:
             gaps.append(f"{n_missing} of {int(m.sum())} {pub} runs")
     users = U.from_store(user)
@@ -598,22 +609,22 @@ def _change2100(years, sources, groupby, units, obs, collapse, user, match_on, t
     matched, users_matched, readout = None, None, None
     if match_on:
         tol = (tol_pct or 25) / 100
-        matched, bounds = A.obs_match(valid, lo, hi, obs, tol)
+        matched, bounds = A.obs_match(valid, lo, hi, obs, tol, ctrl)
         users_matched = {}
         for u in users:
             r_obs, b_lo, b_hi = bounds[u.ice_sheet]
             r = U.rates(u, lo, hi)
             users_matched[u.label] = np.isfinite(r) & (r >= b_lo) & (r <= b_hi)
-        readout = _match_readout(valid, matched, bounds, users, users_matched, units, obs, lo, hi, tol_pct)
-    y2100 = F.change_2100_figure(valid, dim, units, users, matched, users_matched)
+        readout = _match_readout(valid, matched, bounds, users, users_matched, units, obs, lo, hi, tol_pct, ctrl)
+    y2100 = F.change_2100_figure(valid, dim, units, users, matched, users_matched, ctrl)
     return y2100, _height(y2100), note, readout
 
 
-def _match_readout(valid, matched, bounds, users, users_matched, units, obs, lo, hi, tol_pct):
+def _match_readout(valid, matched, bounds, users, users_matched, units, obs, lo, hi, tol_pct, ctrl):
     """One line per ice sheet: the observed rate, the kept range, and how many
     simulations (with a 2015->2100 value) pass."""
     f, rate_label, _ = F.units_info(units)
-    has2100 = np.isfinite(A.CHANGE_2100)
+    has2100 = np.isfinite(A.CHANGE_2100[ctrl])
     lines = []
     for ice, name in (("AIS", "Antarctica"), ("GIS", "Greenland")):
         sel = valid & (_ICE == ice) & has2100
@@ -685,10 +696,10 @@ def _height(fig, default=300):
               Output("bias-graph", "style"), Output("enrich-graph", "style"),
               Input("years", "value"), Input("sources", "value"), Input("groupby", "value"),
               Input("units", "value"), Input("bias-scope", "value"), Input("obs", "value"),
-              Input("collapse", "value"), Input("user-data", "data"))
-def _bias(years, sources, groupby, units, scope, obs, collapse, user):
+              Input("collapse", "value"), Input("user-data", "data"), Input("ctrl", "value"))
+def _bias(years, sources, groupby, units, scope, obs, collapse, user, ctrl):
     lo, hi = clamp_window(years, obs)
-    valid = A.checked_mask(sources or []) & np.isfinite(A.run_rates(lo, hi))
+    valid = A.checked_mask(sources or []) & np.isfinite(A.run_rates(lo, hi, ctrl))
     both = scope == "both"
     mask = valid & (np.isin(_ICE, ["AIS", "GIS"]) if both else _ICE == scope)
     # Imposed ice-shelf-collapse runs (ISMIP6-AIS exp11/exp12) are left out of
@@ -704,10 +715,10 @@ def _bias(years, sources, groupby, units, scope, obs, collapse, user):
         for c in chars:
             mask &= RUNS[c].isin(shared[c]).to_numpy()
         label = "mm/yr water equivalent"
-        b = A.bias(mask, lo, hi, obs, area_normalized=True)
+        b = A.bias(mask, lo, hi, obs, area_normalized=True, ctrl=ctrl)
     else:
         f, label, _ = F.units_info(units)
-        b = A.bias(mask, lo, hi, obs) * f
+        b = A.bias(mask, lo, hi, obs, ctrl=ctrl) * f
     w = A.run_weights(mask)
     empty = F.go.Figure(layout=dict(template=F.TEMPLATE))
     if mask.sum() < 3:
