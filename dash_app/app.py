@@ -183,7 +183,7 @@ sidebar = html.Aside(className="sidebar", children=[
 main = html.Main(className="content", children=[
     html.Header(className="page-header", children=[
         html.Div(className="header-actions", children=[
-            html.Button("✉ Email me this website", id="email-open", className="about-button", n_clicks=0,
+            html.Button("✉ Email myself this website", id="email-open", className="about-button", n_clicks=0,
                         title="Send yourself a link to this app"),
             html.Button("ⓘ About this app", id="intro-open", className="about-button", n_clicks=0,
                         title="Show the introduction to this app again"),
@@ -391,7 +391,7 @@ upload_modal = html.Div(id="upload-modal", className="modal-backdrop", style={"d
     ]),
 ])
 
-# "Email me this website": builds a mailto: link that opens the visitor's own email
+# "Email myself this website": builds a mailto: link that opens the visitor's own email
 # app with a message to themselves holding this page's URL. Nothing is sent or
 # stored by the server; the callbacks run in the browser (see bottom of file).
 email_modal = html.Div(id="email-modal", className="modal-backdrop", style={"display": "none"}, children=[
@@ -426,7 +426,7 @@ intro_modal = html.Div(id="intro-modal", className="modal-backdrop", style={"dis
         html.Div("Ice Sheet Simulation Explorer", className="brand-top"),
         html.H2("Learning from ice sheet simulations", id="intro-title"),
         # Shown only on phone-width screens (CSS .mobile-only); "Click here" swaps
-        # this box for the "Email me this website" box.
+        # this box for the "Email myself this website" box.
         html.P(className="mobile-only mobile-notice", children=[
             "This app works best on a full-size computer screen. ",
             html.Button("Click here", id="intro-email", className="link-button", n_clicks=0),
@@ -921,7 +921,7 @@ app.clientside_callback(
     Output("ts-view", "data"), Input("ts-graph", "relayoutData"), prevent_initial_call=True)
 
 
-# ── email me this website (all in the browser) ────────────────────────────────
+# ── email myself this website (all in the browser) ────────────────────────────────
 
 app.clientside_callback(
     """

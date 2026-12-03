@@ -243,7 +243,15 @@ def timeseries_figure(valid, lo, hi, dim, units, obs=DEFAULT_OBS, users=(), view
             if u.ice_sheet == ice:
                 us = U.timeseries(u, lo, hi)
                 series = series + ([us] if us else [])
-        fig.add_vrect(x0=lo, x1=hi + 1, fillcolor="rgba(250, 204, 21, 0.13)", line_width=0, row=1, col=col)
+        # Pale band for the window (1 Jan lo to 1 Jan hi + 1) with firmer
+        # edge lines, so its ends read clearly without tinting the data.
+        # exclude_empty_subplots=False: the traces come later, and plotly
+        # otherwise skips shapes on a subplot that has none yet.
+        fig.add_vrect(x0=lo, x1=hi + 1, fillcolor="rgba(250, 204, 21, 0.06)", line_width=0, layer="below",
+                      row=1, col=col, exclude_empty_subplots=False)
+        for edge in (lo, hi + 1):
+            fig.add_vline(x=edge, line=dict(color="rgba(202, 160, 0, 0.75)", width=1.3), layer="below",
+                          row=1, col=col, exclude_empty_subplots=False)
         ax = "" if col == 1 else str(col)
         fig.add_annotation(text=f"rate window {lo}–{hi}", x=(lo + hi + 1) / 2, y=0.99, xref=f"x{ax}", yref=f"y{ax} domain",
                            yanchor="top", showarrow=False, font=dict(size=11, color="#8a6d00"))
