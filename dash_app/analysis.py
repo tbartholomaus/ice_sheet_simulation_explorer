@@ -24,9 +24,9 @@ _CONFIG = (RUNS["group"].astype(str) + "/" + RUNS["model"].astype(str)).to_numpy
 
 
 def stacked_rates(lo, hi, run_id, years, vals, n_runs):
-    """Per-run rate (Gt/yr) over [lo, hi] inclusive -- the same window
-    semantics as the original app's _rows_for_window. NaN where a run has
-    fewer than 2 points in the window.
+    """Per-run rate (Gt/yr): least-squares slope of the points with
+    lo <= year <= hi. NaN where a run has fewer than 2 points there. Callers
+    pass hi + 1 for a window of whole years "lo-hi" (see run_rates).
 
     All runs are fitted at once from data.py's stacked layout: run_id[k] is
     the run (0..n_runs-1) point k belongs to, so runs may differ in length
@@ -48,18 +48,26 @@ def stacked_rates(lo, hi, run_id, years, vals, n_runs):
 
 @lru_cache(maxsize=64)
 def run_rates(lo, hi, ctrl=DEFAULT_CTRL):
-    """stacked_rates for the bundled runs, one per RUNS row, with control
-    runs removed or kept (`ctrl`, a data.CTRL_OPTIONS value). Cached so a
+    """Per-run rate (Gt/yr) over the whole years lo..hi, one per RUNS row,
+    with control runs removed or kept (`ctrl`, a data.CTRL_OPTIONS value).
+
+    Every series is on the app's time axis: a value at Year t is the state
+    on 1 January of t (data.py). The years lo..hi therefore run from the
+    state at lo to the state at hi + 1, so the fit uses points
+    lo <= Year <= hi + 1 -- the same span, Jan lo to Dec hi, as imbie_rate.
+    (Before 2026-12-03 the fit stopped at the state at hi, one year short of
+    IMBIE's window.) Cached so a
     window a visitor returns to costs nothing (~4 ms otherwise); at most 64
     windows x ~14,000 floats, ~7 MB. Read-only, since every request shares
     the cached array."""
-    out = stacked_rates(lo, hi, RUN_ID, RUN_YEARS, RUN_VALS[ctrl], len(RUNS))
+    out = stacked_rates(lo, hi + 1, RUN_ID, RUN_YEARS, RUN_VALS[ctrl], len(RUNS))
     out.setflags(write=False)
     return out
 
 
 def imbie_rate(ice_sheet, lo, hi, obs=DEFAULT_OBS):
-    """(slope, stderr) of IMBIE cumulative mass over Jan lo .. Dec hi, from
+    """(slope, stderr) of IMBIE cumulative mass over Jan lo .. Dec hi (monthly
+    values, Year = year + (month - 1)/12), from
     observation product `obs` (a data.OBS_PRODUCTS key). A few hundred
     monthly values, so not cached (~0.3 ms)."""
     d = IMBIE[obs][ice_sheet]
@@ -145,7 +153,7 @@ TS_PAD_YEARS = 6
 TS_QUANTILES = (0.05, 0.25, 0.5, 0.75, 0.95)
 
 
-TS_END_YEAR = 2100
+TS_END_YEAR = 2101  # the state at the end of 2100 (1 January 2101)
 
 
 def timeseries(valid, ice_sheet, dim, lo, hi, ctrl=DEFAULT_CTRL):
@@ -154,7 +162,8 @@ def timeseries(valid, ice_sheet, dim, lo, hi, ctrl=DEFAULT_CTRL):
     figure opens on [lo - 6, hi + 6] and the rest is there to pan to). A run with no value at
     `lo` but one at `lo + 1` is rebased there instead -- the same one-year
     fallback change_2015_2100 uses; runs with neither are left out. (Edwards
-    2021's implied 2015 zero is filled in by data.py, so it needs neither.)"""
+    2021 Greenland starts from its zero at 2016, the end of 2015, so it uses
+    the fallback when `lo` is 2015.)"""
     years = np.arange(YEAR_GRID[0], TS_END_YEAR + 1)
     cols = years - YEAR_GRID[0]
     cum = CUM[ctrl]
@@ -195,20 +204,57 @@ def imbie_timeseries(ice_sheet, lo, hi, obs=DEFAULT_OBS):
 
 # ── 2100 ──────────────────────────────────────────────────────────────────
 
-END_YEAR = 2100
+# The change over 2015-2100 is the state at the end of 2100 (Year 2101 on the
+# app's 1-January axis) minus the state at the start of 2015 (Year 2015).
+END_YEAR = 2101
+# A run whose archived output stops short uses its last state among these,
+# in this order: some ISMIP6 Antarctic projections stop at Year 2100, and ten
+# Seroussi 2020 runs (UCIJPL ISSM, UTAS ElmerIce: projections that begin with
+# a copy of the 2015 state) at Year 2099. Kept rather than dropped (user
+# decision 2026-12-03), so those runs' "2015-2100" change is one or two
+# years short.
+END_YEARS = (END_YEAR, END_YEAR - 1, END_YEAR - 2)
+
+
+def end_columns(*cums):
+    """Per row, the YEAR_GRID column of its end: the first of END_YEARS with
+    a value in every matrix given (so a run's end is the same with the
+    control kept or removed), or -1 if none."""
+    col = np.full(cums[0].shape[0], -1)
+    for y in reversed(END_YEARS):
+        c = y - YEAR_GRID[0]
+        ok = np.logical_and.reduce([np.isfinite(m[:, c]) for m in cums])
+        col[ok] = c
+    return col
+
+
+def end_minus_start(cum, end_col=None):
+    """Per-row change over 2015-2100 from an (n x YEAR_GRID) cumulative
+    matrix: the state at the row's end (end_columns: Year 2101, else 2100,
+    else 2099) minus the state at Year 2015, or at 2016 for a series without
+    a 2015 value. NaN where there is no end or no start."""
+    if end_col is None:
+        end_col = end_columns(cum)
+    end = np.where(end_col >= 0, cum[np.arange(len(cum)), np.maximum(end_col, 0)], np.nan).astype(float)
+    base = cum[:, proj_start - YEAR_GRID[0]].astype(float)
+    missing = ~np.isfinite(base)
+    base[missing] = cum[missing, proj_start + 1 - YEAR_GRID[0]]
+    return end - base
+
+
+# Each run's end, the same for both toggle values, so the toggle changes the
+# control alone, never the end year. (ULB fETISh's minus-control files end at
+# 2100 while its raw files reach 2101, so both of its views end at 2100.)
+_END_COL = end_columns(*(CUM[c] for c in CTRL_OPTIONS))
+END_OF_RUN = np.where(_END_COL >= 0, _END_COL + YEAR_GRID[0], -1)  # Year each run's 2100 change ends at
 
 
 def change_2015_2100(ctrl=DEFAULT_CTRL):
-    """Per-run change from 2015 to 2100 (Gt), NaN where unavailable, with
-    control runs removed or kept (`ctrl`). A run without a 2015 value falls
-    back to 2016 as its baseline (Edwards 2021's 2015 zero is filled in by
-    data.py, so it uses 2015 directly)."""
-    cum = CUM[ctrl]
-    end = cum[:, END_YEAR - YEAR_GRID[0]]
-    base = cum[:, proj_start - YEAR_GRID[0]].copy()
-    fallback = cum[:, proj_start + 1 - YEAR_GRID[0]]
-    base[~np.isfinite(base)] = fallback[~np.isfinite(base)]
-    return (end - base).astype(float)
+    """Per-run change over 2015-2100 (Gt; end_minus_start), NaN where
+    unavailable, with control runs removed or kept (`ctrl`). Edwards 2021's
+    Antarctic samples start from their zero at 2015; its Greenland samples
+    from their zero at 2016 (the end of 2015), through the start fallback."""
+    return end_minus_start(CUM[ctrl], _END_COL)
 
 
 # One array per toggle value: CHANGE_2100[ctrl].
@@ -218,7 +264,7 @@ CHANGE_2100 = {c: change_2015_2100(c) for c in CTRL_OPTIONS}
 # ── simulations that match observations ───────────────────────────────────
 
 def obs_match(valid, lo, hi, obs, tol_frac, ctrl=DEFAULT_CTRL):
-    """Runs whose rate over [lo, hi] lies within +/- tol_frac x |observed
+    """Runs whose rate over the years lo..hi (run_rates) lies within +/- tol_frac x |observed
     rate| of the IMBIE rate for their ice sheet (a fraction, not an absolute
     tolerance, so one setting suits Antarctica and Greenland, whose rates
     differ about twofold). Returns (bool mask over RUNS, {ice sheet:

@@ -45,18 +45,29 @@ The app (`dash_app/`) is a single scrolling page with shared controls in a sideb
   al. 2025 don't subtract one, and DeConto and Pollard 2016, DeConto et al. 2021, Aschwanden et al. 2019,
   Edwards et al. 2021 and AR6 have none; these are the same either way.
 
+**Time axis.** Every series is placed so that a value at year *t* is the ice mass on 1 January of *t*, as
+for the IMBIE observations, so each year of simulation is compared with the same year of observation. A
+window of years *a*–*b* therefore runs from 1 January *a* to the end of December *b*: the simulations' states
+at *a* through *b* + 1, and IMBIE's monthly values from January *a* through December *b*. The end of 2100 is
+2101, the last point kept for any study.
+
 It has four sections:
 
 1. **Rates of mass change:** the distribution of each simulation's average rate over the window, against
    the observed rate and its ±2σ uncertainty.
 2. **Mass change through time:** median and 25–75% / 5–95% ranges of cumulative mass change, against
    the IMBIE observations. The plot covers the averaging window plus six years either side.
-3. **Mass change by 2100:** the spread of projected 2015–2100 change for each group.
+3. **Mass change by 2100:** the spread of projected 2015–2100 change for each group: the state at the end
+   of 2100 minus the state on 1 January 2015. A simulation whose archived output stops at 1 January 2100 (or,
+   for ten Seroussi et al. 2020 runs, 1 January 2099) uses that as its end, and one that starts at 1 January
+   2016 uses that as its start.
 4. **What drives bias?** Bias is a simulation's rate minus the observed rate. This section uses a weighted
    ANOVA to show how much of the spread in bias each modeling characteristic explains. It also shows the
    bias by category, and which characteristics are over-represented among the best-matching 10% of
-   simulations. ISMIP6-Antarctica experiments with imposed ice-shelf collapse (exp11, exp12) are left out
-   of this section.
+   simulations. Simulations with imposed ice-shelf collapse are left out of this section: ISMIP6-Antarctica
+   exp11 and exp12, Seroussi et al. 2024's collapse experiments, and Edwards et al. 2021 Antarctic samples
+   with the emulator's collapse switch on in any region (2,640 of the 3,000 Main samples and every Risk
+   Averse sample).
 
 Large ensembles are weighted so that each study counts about as much as one ISMIP6 model configuration
 (one group/model pair of Seroussi et al. 2020 or Goelzer et al. 2020; each model version counts on its own).
@@ -67,7 +78,8 @@ ensemble.
 ### Comparing your own ensemble
 
 Click **"+ Add your own ensemble"** in the sidebar to upload a CSV of your own simulations and see them
-beside the published ones. The first column is the year, and each other column is one simulation holding
+beside the published ones. The first column is the year (a value at year *t* is the mass on 1 January of
+*t*, so 2101 is the end of 2100), and each other column is one simulation holding
 cumulative **ice mass above flotation** (or its change) **in Gt**, with mass loss negative. Values are
 read as Gt with no conversion, so convert first: `limnsw` and `limaf` are in kg (÷ 10¹²), `ivaf` is in m³
 (× ice density ÷ 10¹²), and sea-level equivalents are in m (× −362,500). An upload with values above 10⁸ is

@@ -112,6 +112,8 @@ Edwards2021,Experiment,(key),,
 Edwards2021,climate_model,climate_model,,
 Edwards2021,scenario,scenario,,
 Edwards2021,protocol,(hover),,
+Edwards2021,Ice shelf collapse,ice_shelf_fracture,Yes=True; No=False,"emulandice collapse switch on in any Antarctic region; left out of the bias analysis like ISMIP6 exp11/exp12 (audit XE2, 2026-12-03)"
+Edwards2021,Collapse regions,(hover),,
 IPCCAR6,Experiment,(key),,
 IPCCAR6,climate_model,climate_model,,
 IPCCAR6,scenario,scenario,,

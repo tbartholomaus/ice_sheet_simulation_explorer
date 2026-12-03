@@ -45,7 +45,7 @@ holds 14 HadGEM2-ES and 20 CCSM4 runs. The means still agree.
   (16 km → >10–20 km, 32 km → >20 km) would be swapped if the archive labels are the wrong ones.
 - **Open question for the authors:** which label is right?
 
-### Caveat 2: the last year counted differently
+### Caveat 2: the last year counted differently (resolved 2026-12-03; see 13_time_axis_2026-12-03.md)
 
 - In the archive, AIS projections are yearly snapshots. Most models' snapshots run 2016.0–2101.0 (86 values);
   JPL1, UCIJPL, ULB and UTAS run 2016.0–2100.0 (85 values). The historical runs end at 2015.0.
@@ -63,6 +63,11 @@ holds 14 HadGEM2-ES and 20 CCSM4 runs. The means still agree.
 - So "30 mm" looks like a slip in the paper.
 - The abstract's 30.0 cm maximum is 0.8 cm above the largest run in the archive (ULB 32 km exp13: 29.1 cm by
   the paper's own convention). That gap is unexplained.
+
+**Update 2026-12-03.** Every study is now on one time axis (13_time_axis_2026-12-03.md). The 2015–2100 change
+ends at Year 2101 (the end of 2100). Goelzer 2020 still matches Table B1 for all 165 runs. Ten Seroussi 2020 runs
+(UCIJPL, UTAS) end at 2099 and are kept with that end (user decision). The group means and SDs rechecked in doc 13
+move by at most 1.7 mm; for example, HadGEM2-ES is now 98.3 mm, SD 72.8, n = 14. See doc 13.
 
 Scripts and per-run tables from this check were kept in the session scratchpad. They are not part of the
 repository.
