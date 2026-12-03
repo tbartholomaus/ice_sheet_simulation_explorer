@@ -365,7 +365,8 @@ upload_modal = html.Div(id="upload-modal", className="modal-backdrop", style={"d
                 "your simulations, one per column, each holding ", html.B("cumulative ice mass above flotation (or "
                 "its change) in Gt"), " (mass loss negative). If using ISMIP7-style output, this should be ",
                 html.Code("limnsw"), html.B(" converted from kg to Gt"), " (divide by 10¹²). Every study in this "
-                "tool is compared this way. The header row names "
+                "tool is compared this way. A value in year ", html.I("t"), " is the mass on 1 January of ",
+                html.I("t"), ", as for IMBIE, so 2101 is the end of 2100. The header row names "
                 "the columns: ", html.Code("year"),
                 ", then an experiment name or number for each simulation."], className="lede"),
         html.Pre(UPLOAD_EXAMPLE, className="example"),
@@ -593,18 +594,7 @@ def _timeseries(years, sources, groupby, units, obs, collapse, user, ctrl, view)
 def _change2100(years, sources, groupby, units, obs, collapse, user, match_on, tol_pct, ctrl):
     lo, hi = clamp_window(years, obs)
     valid = A.checked_mask(sources or [])
-    gaps = []
-    for pub in sorted(set(RUNS.loc[valid, "publication"])):
-        m = valid & (RUNS["publication"] == pub).to_numpy()
-        n_missing = int((~np.isfinite(A.CHANGE_2100[ctrl][m])).sum())
-        if n_missing:
-            gaps.append(f"{n_missing} of {int(m.sum())} {pub} runs")
     users = U.from_store(user)
-    for u in users:
-        n_missing = int((~np.isfinite(U.change_2015_2100(u))).sum())
-        if n_missing:
-            gaps.append(f"{n_missing} of {len(u.vals)} {u.label} runs (need values in 2015 or 2016 and 2100)")
-    note = f"Omitted (simulation ends before 2100): {'; '.join(gaps)}." if gaps else None
     dim = _dim(groupby, bool(collapse))
     matched, users_matched, readout = None, None, None
     if match_on:
@@ -616,6 +606,26 @@ def _change2100(years, sources, groupby, units, obs, collapse, user, match_on, t
             r = U.rates(u, lo, hi)
             users_matched[u.label] = np.isfinite(r) & (r >= b_lo) & (r <= b_hi)
         readout = _match_readout(valid, matched, bounds, users, users_matched, units, obs, lo, hi, tol_pct, ctrl)
+    # Runs with no 2015-2100 change (output ends before 2099; in the bundled
+    # studies only one Goelzer 2025 run, which stops at 2085) are left out of
+    # the figure. Name them only when other runs of the same study are drawn,
+    # and, with the observation filter on, only if they would have passed it.
+    gaps = []
+    has = np.isfinite(A.CHANGE_2100[ctrl])
+    considered = valid & matched if matched is not None else valid
+    for pub in sorted(set(RUNS.loc[considered & ~has, "publication"])):
+        m = considered & (RUNS["publication"] == pub).to_numpy()
+        n_missing, n_shown = int((m & ~has).sum()), int((m & has).sum())
+        if n_shown:
+            gaps.append(f"{n_missing} of {n_missing + n_shown} {pub} runs")
+    for u in users:
+        uhas = np.isfinite(U.change_2015_2100(u))
+        um = users_matched[u.label] if users_matched is not None else np.ones(len(uhas), dtype=bool)
+        n_missing, n_shown = int((um & ~uhas).sum()), int((um & uhas).sum())
+        if n_missing and n_shown:
+            gaps.append(f"{n_missing} of {n_missing + n_shown} {u.label} runs (need values in 2015 or 2016 and "
+                        "in 2099, 2100 or 2101)")
+    note = f"Omitted (simulation ends before 2099): {'; '.join(gaps)}." if gaps else None
     y2100 = F.change_2100_figure(valid, dim, units, users, matched, users_matched, ctrl)
     return y2100, _height(y2100), note, readout
 
@@ -702,7 +712,8 @@ def _bias(years, sources, groupby, units, scope, obs, collapse, user, ctrl):
     valid = A.checked_mask(sources or []) & np.isfinite(A.run_rates(lo, hi, ctrl))
     both = scope == "both"
     mask = valid & (np.isin(_ICE, ["AIS", "GIS"]) if both else _ICE == scope)
-    # Imposed ice-shelf-collapse runs (ISMIP6-AIS exp11/exp12) are left out of
+    # Imposed ice-shelf-collapse runs (ISMIP6-AIS exp11/exp12, Seroussi 2024's
+    # collapse experiments, Edwards 2021 samples with collapse on) are left out of
     # the bias analysis; they're still drawn in every other section.
     n_collapse = int((mask & ~BIAS_ELIGIBLE).sum())
     mask &= BIAS_ELIGIBLE

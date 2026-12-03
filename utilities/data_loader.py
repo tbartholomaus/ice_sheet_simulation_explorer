@@ -216,12 +216,28 @@ def ismip6_gis_to_csv(basedir, ismip6_filename, remove_ctrl):
         ctrl_file = [m for m in ctrl_files if (f"_{group}_{model}_" in m.name)][0]
         hist_file = [m for m in hist_files if (f"_{group}_{model}_" in m.name)][0]
 
-        # The last entry of the historical and the first entry of the projection are the same
+        # Dating, on the app's time axis (a value at year t is the state on
+        # 1 January of t, as for IMBIE): the historical run's last entry is
+        # the end of 2014 (2015.0) and the projection's first entry the end of
+        # 2015 (2016.0), its last the end of 2100 (2101.0). Checked 2026-12-03
+        # for every configuration: the control's first entry differs from the
+        # historical run's last by about one year of control drift, never 0,
+        # and Goelzer et al. 2025's archive README (same format) says "The
+        # first entry for the projections corresponds to the end of the year
+        # 2015". Before 2026-12-03 the historical run's last entry was taken
+        # to be the projection's first and dropped, which put every
+        # projection one year early and lost the 2014-to-2015 step.
+        nc_hist = NC(hist_file)
+        hist_sle_raw = np.asarray(nc_hist.variables["sle"][:], dtype=float)
+        hist_mass_raw = _gis_mass_af(nc_hist)
+        hist_sle = hist_sle_raw - hist_sle_raw[-1]
+        hist_mass = hist_mass_raw - hist_mass_raw[-1]
+        hist_smb = nc_hist.variables["smb"][:] / 1e12 * secpera
 
-        # Projection
+        # Projection: the control's change since the end of the historical run
         nc_ctrl = NC(ctrl_file)
-        ctrl_sle = nc_ctrl.variables["sle"][:] - nc_ctrl.variables["sle"][0]
-        ctrl_mass = _gis_mass_af(nc_ctrl) - _gis_mass_af(nc_ctrl)[0]
+        ctrl_sle = np.asarray(nc_ctrl.variables["sle"][:], dtype=float) - hist_sle_raw[-1]
+        ctrl_mass = _gis_mass_af(nc_ctrl) - hist_mass_raw[-1]
         ctrl_smb = nc_ctrl.variables["smb"][:] / 1e12 * secpera
 
         # Per email with Heiko on Nov. 13, 2020, stick with just the exp projections alone, without adding back the ctrl projections
@@ -236,11 +252,6 @@ def ismip6_gis_to_csv(basedir, ismip6_filename, remove_ctrl):
         So ctrl after the historical spinup represents an abrupt return to an earlier SMB forcing in 2015.
         """
 
-        # Historical
-        nc_hist = NC(hist_file)
-        hist_sle = nc_hist.variables["sle"][:-1] - nc_hist.variables["sle"][-1]
-        hist_mass = _gis_mass_af(nc_hist)[:-1] - _gis_mass_af(nc_hist)[-1]
-        hist_smb = nc_hist.variables["smb"][:-1] / 1e12 * secpera
         if remove_ctrl:
             proj_sle = exp_sle
             proj_mass = exp_mass
@@ -252,10 +263,11 @@ def ismip6_gis_to_csv(basedir, ismip6_filename, remove_ctrl):
 
         # Historical simulations start at different years since initialization was left
         # up to the modelers
-        hist_time = -np.arange(len(hist_sle))[::-1] + hist_end
+        hist_time = -np.arange(len(hist_sle))[::-1] + float(proj_start)
+        gis_proj_time = np.arange(len(exp_mass)) + float(proj_start + 1)
 
         # Let's add the data to the main DataFrame
-        m_time = np.hstack((hist_time, proj_time))
+        m_time = np.hstack((hist_time, gis_proj_time))
         m_sle = -np.hstack((hist_sle, proj_sle)) * 100
         m_sle -= np.interp(proj_start, m_time, m_sle)
         m_mass = np.hstack((hist_mass, proj_mass))
@@ -344,10 +356,20 @@ def ismip6_ais_to_csv(basedir, ismip6_filename, remove_ctrl):
     -32 Gt/yr).
 
     ivaf is a state at the start of each year (2006.0 ... 2015.0 in hist,
-    2016.0 ... 2101.0 in the projections); smb is a flux at mid-year (2015.5,
-    ...), so it is interpolated onto the ivaf years rather than stacked as
-    separate half-year rows (which also left the mass-rate gradient spanning
-    unrelated rows). Rates are d(mass)/dt within each run.
+    2016.0 ... 2101.0 in the projections), the app's time axis (a value at
+    year t is the state on 1 January of t, as for IMBIE; 2101.0 is the end
+    of 2100). smb is a flux at mid-year (2015.5, ...), so it is interpolated
+    onto the ivaf years rather than stacked as separate half-year rows (which
+    also left the mass-rate gradient spanning unrelated rows). Rates are
+    d(mass)/dt within each run.
+
+    Dating (checked 2026-12-03 against every file): for most runs the first
+    projection value is one year after the historical run's last (2015.0),
+    as its 2016.0 label says. For some (NCAR CISM, UTAS ElmerIce, VUW PISM,
+    some UCIJPL ISSM runs) it repeats the historical end state exactly, so
+    the archive labels that run's values one year late. Those runs drop the
+    repeated value and move back a year, so they end at 2100.0 (the start
+    of 2100). Runs without a historical run keep the archive's labels.
 
     remove_ctrl: use the *_minus_ctrl_proj projections (ISMIP6's convention)
     with hist rebased to 0 at its end; otherwise the raw projections, with the
@@ -374,6 +396,13 @@ def ismip6_ais_to_csv(basedir, ismip6_filename, remove_ctrl):
         hist_p = hist_dir / f"computed_ivaf_AIS_{group}_{model}_hist_{ais_exp_dict[exp]}.nc"
         if hist_p.exists():
             t_hist, v_hist, _ = _ais_read(hist_p, "ivaf")
+            # The raw projection (not minus-control) decides the dating; see docstring.
+            raw_first = _ais_read(p.with_name(p.name.replace("computed_ivaf_minus_ctrl_proj", "computed_ivaf")),
+                                  "ivaf")[1][0]
+            if np.isclose(raw_first, v_hist[-1], rtol=1e-12, atol=0):
+                t_exp, v_exp = t_exp[1:] - 1, v_exp[1:]
+                proj_smb = t_smb > t_hist[-1]
+                t_smb = np.where(proj_smb, t_smb - 1, t_smb)
             if remove_ctrl:
                 v_hist = v_hist - v_hist[-1]
             hist_smb_p = hist_dir / hist_p.name.replace("computed_ivaf", "computed_smb")

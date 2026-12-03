@@ -136,7 +136,8 @@ def _add_ctrl_removed(df, name):
     (utilities/data_loader.py, remove_ctrl=True: the archives' *_minus_ctrl_proj
     files for Antarctica, the "cr" files for Greenland). Points the
     control-removed archive lacks stay NaN (ULB fETISh's Year-2101 points: its
-    minus-control files end in 2100)."""
+    minus-control files end at 2100, so analysis.change_2015_2100 ends both of
+    its views at 2100)."""
     keys = ["Group", "Model", "Exp", "Year"]
     cr = pd.read_csv(os.path.join(DATA_DIR, name)).rename(columns={MASS_COL: CR_COL})
     for k in keys[:3]:
@@ -150,7 +151,7 @@ ismip6_ais = _add_ctrl_removed(ismip6_ais, "ismip6_ais_ctrl_removed.csv.gz")
 ismip6_gis = _add_ctrl_removed(ismip6_gis, "ismip6_gis_ctrl_removed.csv.gz")
 rahlves2025_gis = _read_csv("external_sources_rahlves2025_gis.csv.gz")
 coulon2024_ais = _read_csv("external_sources_coulon2024_ais.csv.gz")
-aschwanden2022_gis = _read_csv("external_sources_aschwanden2022_gis.csv.gz")
+aschwanden2019_gis = _read_csv("external_sources_aschwanden2022_gis.csv.gz")
 goelzer2025_gis = _read_csv("external_sources_goelzer2025_gis.csv.gz")
 edwards2021_ais = _read_csv("external_sources_edwards2021_ais.csv.gz")
 edwards2021_gis = _read_csv("external_sources_edwards2021_gis.csv.gz")
@@ -170,7 +171,9 @@ def _load_deconto2016():
     provenance: the "(BC)" RCP2.6/4.5/8.5 runs, i.e. DP16 as published, with
     its +3 degC ocean-temperature correction in the Amundsen and Bellingshausen
     seas; AIS total; decadal mm GMSL (zeroed at 2000) linearly interpolated to
-    annual through 2100 and converted to Gt (x -362.5)."""
+    annual through 2100 and converted to Gt (x -362.5). Placed at the labelled
+    years: the data set doesn't say whether a column is the start or end of
+    its year (see external_sources.py)."""
     raw = pd.read_csv(os.path.join(DATA_DIR, "eft2271-sup-0002-2017ef000663-ds01.tsv"), sep="\t")
     scen = {"RCP 2.6 (BC)": "RCP2.6", "RCP 4.5 (BC)": "RCP4.5", "RCP 8.5 (BC)": "RCP8.5"}  # DP16 as published
     raw = raw[(raw["Ice Sheet"] == "AIS") & raw["Scenario"].isin(scen)]
@@ -189,7 +192,7 @@ def _load_deconto2016():
 
 deconto2016_ais = _load_deconto2016()
 deconto2021_ais = _read_csv("external_sources_deconto2021_ais.csv.gz")
-seroussi2024_ais = _read_csv("external_sources_seroussi2024_ais.csv.gz")  # ISMIP6 Antarctica 2300, to 2100
+seroussi2024_ais = _read_csv("external_sources_seroussi2024_ais.csv.gz")  # ISMIP6 Antarctica 2300, to Year 2101 (end of 2100)
 golledge2019 = _read_csv("external_sources_golledge2019.csv.gz")  # OSF Figure 2 series, control restored
 golledge2019_ais = golledge2019[golledge2019["IS"] == "AIS"].reset_index(drop=True)
 golledge2019_gis = golledge2019[golledge2019["IS"] == "GIS"].reset_index(drop=True)
@@ -218,7 +221,7 @@ EXTRA_SOURCES = [
     # against every other study.
     {"label": "Golledge 2019 (AIS)", "df": golledge2019_ais, "color": "#aa88ee"},
     {"label": "Golledge 2019 (GIS)", "df": golledge2019_gis, "color": "#aa88ee"},
-    {"label": "Aschwanden 2019", "df": aschwanden2022_gis, "color": "#5e3c99"},
+    {"label": "Aschwanden 2019", "df": aschwanden2019_gis, "color": "#5e3c99"},
     {"label": "DeConto 2021", "df": deconto2021_ais, "color": "#e6ab02"},
     # ISMIP6 CMIP6-forced runs (GRL 48, Aug 2021), one label per ice sheet as for
     # Edwards and AR6, same color on both panels; each label weighs as its own
@@ -371,6 +374,14 @@ def _wrap(line, width=60):
     return "<br>   ".join(textwrap.wrap(line, width))
 
 
+# The app's time axis (user decision 2026-12-03): a value at Year t is the
+# state on 1 January of t, as for IMBIE (Year = year + (month - 1)/12). Each
+# loader puts its study on this axis, so a simulation's year is compared with
+# the same year of observation. The end of 2100 is therefore Year 2101, the
+# last point kept.
+LAST_YEAR = 2101
+
+
 def _build_runs():
     """One row per simulation across every source, plus lists of each run's
     raw (Year, cumulative Gt) arrays and an (n_runs x YEAR_GRID) matrix on
@@ -385,7 +396,10 @@ def _build_runs():
     for publication, df in sources:
         has_cr = publication in CTRL_REMOVED
         assert has_cr == (CR_COL in df.columns), publication
-        df = df.loc[df[MASS_COL].notna(), keys + ["Year", MASS_COL] + ([CR_COL] if has_cr else [])]
+        # Year 2101 (the state at the end of 2100) is the last point kept: 2100
+        # is the true end of every simulation (user decision 2026-12-03).
+        df = df.loc[df[MASS_COL].notna() & (df["Year"] <= LAST_YEAR),
+                    keys + ["Year", MASS_COL] + ([CR_COL] if has_cr else [])]
         gid = df.groupby(keys, sort=False, observed=True).ngroup().to_numpy()
         yr = df["Year"].to_numpy(dtype=float)
         mv = df[MASS_COL].to_numpy(dtype=float)
@@ -411,7 +425,7 @@ def _build_runs():
                 "hover": _build_hover(group, model, exp, ism_m, exp_m, publication),
             })
     runs = pd.DataFrame(meta)
-    grid = np.arange(1950, 2102)
+    grid = np.arange(1950, LAST_YEAR + 1)
     mats = []
     for vv in (vals, vals_cr):
         mat = np.full((len(runs), len(grid)), np.nan, dtype=np.float32)
@@ -456,28 +470,12 @@ del RUN_VALS_KEPT, RUN_VALS_CR, CUM_KEPT, CUM_CR
 RUNS[COMPOSITE_DIM] = RUNS["scenario"].map(lambda s: SCENARIO_COMPOSITE.get(s, s))
 
 
-def _edwards_baseline_2015():
-    """Edwards et al. (2021)'s emulandice series are cumulative change since
-    2015 (the ISMIP6 projection start) with the first output in 2016 -- the
-    archive's own results/proj_MAIN_TIMESERIES/summary_FAIR_*.csv gives a
-    nonzero 2016 spread (GrIS median 0.032 cm, 5-95 % -0.021 to 0.088 cm),
-    so 2016 is one year of change, not the zero point. Put each sample's
-    implied 2015 value (0) on the integer-year matrix so time series and the
-    2015->2100 change start from 2015 like IMBIE and ISMIP6. Rates still come
-    from RUN_VALS, i.e. the published years only."""
-    rows = RUNS["publication"].astype(str).str.startswith("Edwards 2021").to_numpy()
-    for mat in CUM.values():
-        mat[rows, proj_start - YEAR_GRID[0]] = 0.0
-
-
-_edwards_baseline_2015()
-
 # The run table/arrays above hold everything downstream needs -- drop the
 # source DataFrames so they don't sit in memory for the life of the worker
 # (Render's free tier caps the whole process at 512 MB).
 for _s in EXTRA_SOURCES:
     _s["df"] = None
-del ismip6_ais, ismip6_gis, rahlves2025_gis, coulon2024_ais, aschwanden2022_gis, goelzer2025_gis
+del ismip6_ais, ismip6_gis, rahlves2025_gis, coulon2024_ais, aschwanden2019_gis, goelzer2025_gis
 del edwards2021_ais, edwards2021_ais_risk, edwards2021_gis, deconto2016_ais, deconto2021_ais, seroussi2024_ais, ar6_ais, ar6_gis
 del payne2021_ais, payne2021_gis, golledge2019_ais, golledge2019_gis
 import gc  # noqa: E402

@@ -23,10 +23,12 @@ def _upload(years, vals):
 
 def _linregress_rates(u, lo, hi):
     """Reference: scipy.stats.linregress on each simulation's non-missing
-    values inside [lo, hi], one simulation at a time."""
+    values with lo <= year <= hi + 1 (the years lo..hi run from the state on
+    1 January lo to the state on 1 January hi + 1), one simulation at a
+    time."""
     out = np.full(len(u.vals), np.nan)
     for i, v in enumerate(u.vals):
-        m = (u.years >= lo) & (u.years <= hi) & np.isfinite(v)
+        m = (u.years >= lo) & (u.years <= hi + 1) & np.isfinite(v)
         if m.sum() >= 2:
             out[i] = linregress(u.years[m], v[m]).slope
     return out
@@ -62,8 +64,16 @@ def test_rates_fewer_than_two_values_in_window_gives_nan():
 
 
 def test_rates_window_bounds_are_inclusive():
-    u = _upload([2014, 2015, 2016, 2017], [[100, 0, 4, -100]])
+    # Years 2015-2016 use the states at 2015, 2016 and 2017 (end of 2016),
+    # nothing before or after.
+    u = _upload([2014, 2015, 2016, 2017, 2018], [[100, 0, 4, 8, -100]])
     np.testing.assert_allclose(U.rates(u, 2015, 2016), [4])
+
+
+def test_rates_one_year_window_is_that_years_change():
+    # Same span as IMBIE's Jan-Dec: the year 2016 is 1 Jan 2016 -> 1 Jan 2017.
+    u = _upload([2015, 2016, 2017, 2018], [[0, -10, -25, -45]])
+    np.testing.assert_allclose(U.rates(u, 2016, 2016), [-15])
 
 
 def test_rates_match_linregress_with_gaps_and_sub_annual_steps():

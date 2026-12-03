@@ -18,7 +18,7 @@ archive (NIRD Research Data Archive / Zenodo / Arctic Data Center) and
 cached locally in CACHE_DIR, so a second run doesn't re-fetch it -- delete
 CACHE_DIR (or the specific file inside it) to force a fresh download.
 Nothing here reads from a pre-built/derived CSV: every call to
-load_rahlves2025_gis()/load_coulon2024_ais()/load_aschwanden2022_gis()
+load_rahlves2025_gis()/load_coulon2024_ais()/load_aschwanden2019_gis()
 re-derives the returned dataframe from the cached raw archive files, so the
 processing steps below are always what actually produced the data you're
 looking at, not a stale snapshot.
@@ -310,6 +310,10 @@ CLIMATE_MODEL_MAP = {1: "MRI-ESM2-0", 2: "UKESM1-0-LL", 3: "CESM2-WACCM", 4: "IP
 GT_PER_M_SLE = 362.5  # Gt per meter of sea-level-equivalent
 COULON2024_PROTOCOL_LABEL = "Unweighted 100-member Latin hypercube ensemble (prior)"
 SSP585_KEEP_THROUGH_YEAR = 2030  # trim the 2015-3014 continuation here; see _coulon2024_download_ssp585
+# dash_app's bundled CSV keeps Year 2101 (the state at the end of 2100: values
+# are states at the start of each labelled year):
+#   load_coulon2024_ais(keep_through_year=2101).to_csv(
+#       "dash_app/data/external_sources_coulon2024_ais.csv.gz", index=False, compression="gzip")
 
 
 def _coulon2024_download_files():
@@ -514,7 +518,7 @@ ASCHWANDEN2022_LES_URL = (
 )
 ASCHWANDEN2022_LHS_GCM_URL = "https://cn.dataone.org/cn/v2/resolve/urn:uuid:fe6bf612-5cc3-48de-bc72-231c3a97a91f"
 ASCHWANDEN2022_RCP_TO_SCENARIO = {26: "RCP2.6", 45: "RCP4.5", 85: "RCP8.5"}
-ASCHWANDEN2022_KEEP_THROUGH_YEAR = 2100  # trim the 2008-3007 file to the paper's own stated analysis horizon
+ASCHWANDEN2022_KEEP_THROUGH_YEAR = 2100  # archive year (end of 2100 = app Year 2101); trims the 2008-3007 file
 
 # The methods PDF for the 2019 millennium study (linked from the arcticdata.io
 # catalog page cited above -- https://cn.dataone.org/cn/v2/resolve/urn:uuid:
@@ -553,7 +557,7 @@ def _aschwanden2022_download_lhs_gcm():
     return _download(ASCHWANDEN2022_LHS_GCM_URL, "aschwanden2022_lhs_samples_gcm.csv", min_expected_bytes=10_000)
 
 
-def load_aschwanden2022_gis():
+def load_aschwanden2019_gis():
     """
     Loads Aschwanden et al. (2019)'s Greenland/PISM large ensemble (real
     PISM runs, uncalibrated), as archived with Aschwanden & Brinkerhoff
@@ -578,11 +582,20 @@ def load_aschwanden2022_gis():
     the archive's separate calibrated "mc" (posterior) ensemble, PISM runs
     of posterior parameter samples, which this loader does NOT use.
 
-    Zero-referenced at 2008 rather than at a common absolute ice-sheet mass
-    -- like every other source in this module, only rate differences over a
-    selected year window are ever computed from this, so the absolute
-    reference year doesn't matter, but it does mean a rate window starting
-    before 2008 will have no Aschwanden2019 points.
+    Time axis (checked 2026-12-03): the archive's `Mass (Gt)` at Year Y is
+    the state at the END of year Y. Its producer script (pism/pism-gris,
+    latin_hypercube/nc2csv_les.py) labels record k as 2008 + k, and PISM
+    writes each scalar record at the end of its reporting interval, never at
+    the run's start time; the data agree (Mass[k] - Mass[k-1] correlates
+    r = 0.995 with that row's own SMB + D, 0.69 at a one-year offset). So on
+    the app's 1-January axis Year = Y + 1: the zero ("2008", the end of 2008)
+    is Year 2009, and the archive's 2100 is Year 2101 (the end of 2100).
+
+    Zero-referenced at the end of 2008 rather than at a common absolute
+    ice-sheet mass -- like every other source in this module, only rate
+    differences over a selected year window are ever computed from this, so
+    the absolute reference year doesn't matter, but it does mean a rate
+    window starting before 2009 will have no Aschwanden2019 points.
     """
     les_path = _aschwanden2022_download_les()
     df = pd.read_csv(les_path)
@@ -595,7 +608,9 @@ def load_aschwanden2022_gis():
     rcp = df["RCP"].astype(int)
     exp = df["Experiment"].astype(int)
     df["Exp"] = [f"les{e:03d}_rcp{r}" for e, r in zip(exp, rcp)]
-    df["Year"] = df["Year"].astype(int)
+    # The app's 1-January axis (2026-12-03): the archive's Year Y is the state
+    # at the END of Y (see this function's docstring), so Year = Y + 1.
+    df["Year"] = df["Year"].astype(int) + 1
     df["Cumulative ice sheet mass change (Gt)"] = df["Mass (Gt)"]
     # "Aschwanden2019", not "...2022" -- matches the archive's own dataset
     # naming ("aschwanden_et_al_2019_les_2008_norm.csv"), which is what's
@@ -701,8 +716,15 @@ GOELZER2025_SCENARIO_LABEL = {
 # length ("Historical simulations start at different years since
 # initialization was left up to the modelers") -- NOT from the file's own
 # time values, which the README explicitly says not to trust.
-GOELZER2025_HIST_LAST_YEAR = 2014
-GOELZER2025_PROJ_FIRST_YEAR = 2015
+#
+# Year follows the app's time axis (user decision 2026-12-03): a value at
+# Year t is the state on 1 January of t, as for IMBIE. "End of 2014" is
+# therefore Year 2015 and "end of 2015" is Year 2016; the 86-entry projections
+# end at Year 2101 (end of 2100). Before 2026-12-03 these were labelled one
+# year earlier (2014 / 2015), which put every run a year ahead of IMBIE.
+GOELZER2025_HIST_LAST_YEAR = 2015
+GOELZER2025_PROJ_FIRST_YEAR = 2016
+GOELZER2025_LAST_YEAR = 2101  # end of 2100; nothing later is kept
 
 # NORCE ran some experiments at several CISM grid resolutions (2-16 km).
 # Each resolution is its own configuration (decision G2 of metadata review
@@ -757,11 +779,12 @@ def load_goelzer2025_gis():
     that variant) and, for each experiment directory matching
     <gcm>_<scenario>_<rcm>_<percentile> with scenario in
     GOELZER2025_MAIN_SCENARIOS, read its own scalars file and concatenate
-    historical + projection into one continuous 2014-back-to-start,
-    2015-2100 trajectory -- the same historical+projection concatenation
-    load_rahlves2025_gis() does, with no overlap/seam adjustment needed
-    here (historical ends exactly at 2014, projection starts exactly at
-    2015, see GOELZER2025_HIST_LAST_YEAR above).
+    historical + projection into one continuous trajectory (historical
+    back from Year 2015, projection 2016-2101 on the app's 1-January axis)
+    -- the same historical+projection concatenation load_rahlves2025_gis()
+    does, with no overlap/seam adjustment needed here (historical ends at
+    end of 2014 = Year 2015, projection starts at end of 2015 = Year 2016,
+    see GOELZER2025_HIST_LAST_YEAR above).
     Step 3: label each run Group="Goelzer2025-<lab>", Model=the archive
     configuration directory (Table B1's model name), Exp=<gcm>_<scenario>_
     <rcm>_<percentile>, with climate_model=GCM, scenario=the mapped scenario
@@ -803,6 +826,8 @@ def load_goelzer2025_gis():
                 if not os.path.exists(proj_nc):
                     continue
                 proj_years, proj_gt = _goelzer2025_read_mass_af_gt(proj_nc, first_year=GOELZER2025_PROJ_FIRST_YEAR)
+                keep = proj_years <= GOELZER2025_LAST_YEAR
+                proj_years, proj_gt = proj_years[keep], proj_gt[keep]
 
                 years = np.concatenate([hist_years, proj_years])
                 mass_gt = np.concatenate([hist_gt, proj_gt])
@@ -836,7 +861,7 @@ def load_goelzer2025_gis():
 # from these samples (not a distribution fitted to published quantiles).
 # Each of the 500 x 6 = 3000 samples per ice sheet is treated as its own
 # synthetic Exp, exactly the trick load_coulon2024_ais()/
-# load_aschwanden2022_gis() already use for their own large ensembles --
+# load_aschwanden2019_gis() already use for their own large ensembles --
 # this reuses 100% of the existing merge/row_weight/KDE/checklist pipeline,
 # including the pre-existing "Group by climate scenario" dropdown to split
 # by SSP, with no new rendering code needed.
@@ -860,13 +885,14 @@ def load_goelzer2025_gis():
 #
 # dash_app's bundled CSV derivation note (there is no checked-in script for
 # this -- regenerate via the one-liners below if EDWARDS2021_KEEP_THROUGH_YEAR
-# or the n_samples choice ever changes):
+# or the n_samples choice ever changes; the collapse columns live in
+# dash_app/metadata/Edwards2021_experiments.csv instead):
 #   from utilities.external_sources import load_edwards2021_ais, load_edwards2021_gis
-#   load_edwards2021_ais(keep_through_year=2100).to_csv(
+#   load_edwards2021_ais(keep_through_year=2100).drop(columns=["collapse_regions", "ice_shelf_collapse"]).to_csv(
 #       "dash_app/data/external_sources_edwards2021_ais.csv.gz", index=False, compression="gzip")
-#   load_edwards2021_gis(keep_through_year=2100).to_csv(
+#   load_edwards2021_gis(keep_through_year=2100).drop(columns=["collapse_regions", "ice_shelf_collapse"]).to_csv(
 #       "dash_app/data/external_sources_edwards2021_gis.csv.gz", index=False, compression="gzip")
-#   load_edwards2021_ais(keep_through_year=2100, variant="S11_RISK").to_csv(
+#   load_edwards2021_ais(keep_through_year=2100, variant="S11_RISK").drop(columns=["collapse_regions", "ice_shelf_collapse"]).to_csv(
 #       "dash_app/data/external_sources_edwards2021_ais_risk.csv.gz", index=False, compression="gzip")
 # On the `ui-redesign` branch the app bundles ALL 500 samples/scenario through
 # 2100: its figures send only one grouping per response and cap drawn dots per
@@ -897,6 +923,7 @@ EDWARDS2021_SCENARIO_FILES = {
 # max year is ever extended.
 EDWARDS2021_KEEP_THROUGH_YEAR = 2025
 EDWARDS2021_CLIMATE_MODEL_LABEL = "FAIR-forced GSAT (no discrete GCM)"
+EDWARDS2021_REGION_NAMES = {"WAIS": "West Antarctica", "EAIS": "East Antarctica", "PEN": "Antarctic Peninsula"}
 
 
 def _edwards2021_download_scenario(scenario_key, variant="MAIN"):
@@ -907,6 +934,9 @@ def _edwards2021_download_scenario(scenario_key, variant="MAIN"):
     # MAIN keeps its original cache name so existing caches stay valid.
     prefix = "edwards2021" if variant == "MAIN" else f"edwards2021_{variant}"
     return _download(url, f"{prefix}_projections_FAIR_{scenario_key}.csv", min_expected_bytes=10_000_000)
+
+
+EDWARDS2021_ZERO_YEAR = 2015  # the raw files' implied zero row (before the GrIS +1 shift)
 
 
 def _load_edwards2021(ice_source, n_samples=None, keep_through_year=None, variant="MAIN"):
@@ -922,17 +952,29 @@ def _load_edwards2021(ice_source, n_samples=None, keep_through_year=None, varian
     EAIS + PEN region rows, the same 3 regions the paper's own Extended
     Data Table 3 sums to report its Antarctic total.
 
-    SLE is CUMULATIVE, in cm, relative to 2015 (the ISMIP6 projection
-    start; the first row, 2016, is already one year of change -- the
-    archive's own summary_FAIR_*.csv gives a nonzero 2016 spread, e.g. GrIS
-    median 0.032 cm) -- converted to Gt via
+    SLE is CUMULATIVE, in cm, relative to the raw files' (absent) 2015 row;
+    the first row, 2016, is already one year of change -- the archive's own
+    summary_FAIR_*.csv gives a nonzero 2016 spread, e.g. GrIS median
+    0.032 cm. emulandice inherits each ice sheet's year labels from the
+    ISMIP6 archive it was trained on, and the two differ (checked
+    2026-12-03 against the training table, 20201106_SLE_SIMULATIONS.csv,
+    from github.com/tamsinedwards/emulandice):
+    - AIS: the training value for year Y is the ComputedScalarsPaper value
+      at time Y.0, the state on 1 January of Y -- already the app's axis. The
+      zero ("2015") is 1 January 2015.
+    - GrIS: the training value for year Y is the v7_CMIP5_pub scalars_mm_cr
+      entry k = Y - 2015, re-zeroed at entry 0 (all 135 training rows match
+      to 5e-5 cm), and entry 0 is the end of 2015. So year Y is the state at
+      the end of Y: Year = Y + 1 on the app's 1-January axis, the zero is
+      Year 2016 and raw 2100 is Year 2101.
+    Each sample's zero is written as its own row (Year 2015 for AIS, 2016 for
+    GrIS), the state the emulated change is measured from. Converted to Gt via
     the same expression load_coulon2024_ais() uses (there: m SLE; here: cm
     SLE, so an extra /100 first), sign-flipped since rising SLE = ice loss
     = negative Gt. The absolute baseline doesn't matter -- like every other
     source in this module, only rate differences over a selected year
-    window are ever computed from this (see load_aschwanden2022_gis()'s
-    docstring) -- but it does mean this source has no row for its own 2015
-    zero point (dash_app/data.py fills it in as 0).
+    window are ever computed from this (see load_aschwanden2019_gis()'s
+    docstring).
 
     `n_samples`: if given, keep only this many of the 500 samples per
     scenario (evenly spaced across sample ids 1-500, via np.linspace, so
@@ -995,20 +1037,44 @@ def _load_edwards2021(ice_source, n_samples=None, keep_through_year=None, varian
                 .groupby(["year", "sample"], as_index=False)["SLE"].sum()
             )
 
+        # The app's 1-January axis: GrIS year Y is the end of Y (see docstring).
+        offset = 1 if ice_source == "GrIS" else 0
+        zero = pd.DataFrame({"year": EDWARDS2021_ZERO_YEAR, "sample": np.sort(sub["sample"].unique()), "SLE": 0.0})
+        sub = pd.concat([zero, sub[["year", "sample", "SLE"]]], ignore_index=True).sort_values(
+            ["sample", "year"], kind="stable")
         exp = scenario_key + "_s" + sub["sample"].astype(int).astype(str).str.zfill(3)
         sle_m = sub["SLE"].to_numpy() / 100  # cm -> m
         cum_gt = -sle_m * 1000 * GT_PER_M_SLE  # m SLE -> mm -> Gt, sign-flipped
 
         rows.append(pd.DataFrame({
-            "Year": sub["year"].astype(int), "Cumulative ice sheet mass change (Gt)": cum_gt,
+            "Year": sub["year"].astype(int) + offset, "Cumulative ice sheet mass change (Gt)": cum_gt,
             "Group": "Edwards2021", "Model": "emulandice",
             "Exp": exp, "IS": "AIS" if ice_source == "AIS" else "GIS",
         }))
-        exp_meta_rows.append(pd.DataFrame({
+        meta = pd.DataFrame({
             "Exp": exp.unique(),
             "climate_model": EDWARDS2021_CLIMATE_MODEL_LABEL,
             "scenario": scenario_label, "protocol": EDWARDS2021_VARIANTS[variant],
-        }))
+        })
+        # Antarctic ice-shelf collapse: emulandice's per-sample, per-region
+        # `collapse` switch (0/1, constant in time; NA for Greenland). A sample
+        # with it on in any region emulates ISMIP6's imposed-collapse runs
+        # (exp11/exp12), so the app leaves it out of the bias analysis like
+        # them (audit item XE2, user decision 2026-12-03). Written into
+        # dash_app/metadata/Edwards2021_experiments.csv as "Ice shelf
+        # collapse" (Yes/No) and "Collapse regions".
+        if ice_source == "AIS":
+            sw = raw[(raw["ice_source"] == "AIS") & raw["region"].isin(["WAIS", "EAIS", "PEN"])]
+            on = sw[sw["collapse"] == 1].groupby("sample")["region"].agg(
+                lambda r: ", ".join(EDWARDS2021_REGION_NAMES[x] for x in ["WAIS", "EAIS", "PEN"] if x in set(r)))
+            regions = (scenario_key + "_s" + on.index.astype(int).astype(str).str.zfill(3)).to_series(index=on.index)
+            on_by_exp = dict(zip(regions, on))
+            meta["collapse_regions"] = meta["Exp"].map(on_by_exp).fillna("None")
+            meta["ice_shelf_collapse"] = np.where(meta["collapse_regions"] != "None", "Yes", "No")
+        else:
+            meta["collapse_regions"] = "Not applicable (Greenland)"
+            meta["ice_shelf_collapse"] = "No"
+        exp_meta_rows.append(meta)
 
     df = pd.concat(rows, ignore_index=True)
     exp_meta_df = pd.concat(exp_meta_rows, ignore_index=True)
@@ -1070,6 +1136,14 @@ def load_edwards2021_gis(n_samples=None, keep_through_year=None):
 # averaging window (2026-10-08). ND licence: dash_app bundles the original
 # file unmodified and converts it at startup (dash_app/data.py
 # _load_deconto2016) instead of shipping a reformatted derivative.
+#
+# Time axis (checked 2026-12-03): the data set's columns are bare decadal
+# years (2000, 2010, ...), every member 0 at 2000. Neither Kopp et al. (2017)
+# nor the file says whether a column is the state at the start or the end of
+# that year (the Wiley SI could not be fetched); FACTS's own DP16 module
+# treats them as point values. They are placed at the labelled year, i.e. as
+# states on 1 January, like the app's other series -- an assumption that
+# could be off by up to one year.
 # ═════════════════════════════════════════════════════════════════════════
 
 DECONTO2016_FILENAME = "eft2271-sup-0002-2017ef000663-ds01.tsv"
@@ -1150,6 +1224,11 @@ DECONTO2021_SOURCE_DATA_URL = (
 )
 DECONTO2021_PROTOCOL_LABEL = "Figure 1 source data (calibrated ensemble, 109 of 196 members)"
 DECONTO2021_CLIMATE_MODEL_LABEL = "CCSM4 (ocean); RegCM3 CO2 snapshots (atmosphere)"  # decision DC1
+# Time axis (checked 2026-12-03): the Figure 1 source data are annual,
+# "relative to 2000" (every run is 0 at 2000), with no note on whether a year
+# is the state at its start or end. Placed at the labelled year (as states
+# on 1 January, like the app's other series), an assumption that could be
+# off by up to one year. The last year kept is 2100.
 
 
 def _deconto2021_scenario(sheet_name):
@@ -1215,6 +1294,13 @@ def load_deconto2021_ais(keep_through_year=2100):
 GOLLEDGE2019_FILES = {"fig2": "https://osf.io/download/g2df3/", "AIS": "https://osf.io/download/kgscv/",
                       "GIS": "https://osf.io/download/2e5y8/"}
 GOLLEDGE2019_RHO_ICE, GOLLEDGE2019_RHO_SW = 910.0, 1028.0
+
+
+# Time axis (checked 2026-12-03): the control files are instantaneous PISM
+# snapshots at model time t (seconds since 1-1-1, 365_day, exactly t x 365 d;
+# the runs use model years as calendar years), so year t is most likely the
+# state on 1 January of t -- the app's axis, with no shift. The OSF Figure 2
+# series share the same 5-year grid and are taken to be the same snapshots.
 
 
 def _golledge2019_control_vaf(path):
@@ -1283,7 +1369,12 @@ def load_golledge2019(keep_through_year=2100):
 # Goelzer 2020 (rebased to 0 at 2015):
 #   AIS: raw = Payne + ctrl_proj_<std|open> ivaf x rhoi (ComputedScalarsPaper,
 #        zenodo 3940766); in that archive raw - minus_ctrl == ctrl exactly.
-#   GIS: raw = Payne cr + (ctrl_proj - ctrl_proj[0]) (v7_CMIP5_pub, zenodo 3939037).
+#   GIS: raw = Payne cr + (ctrl_proj - historical[-1]) (v7_CMIP5_pub, zenodo
+#        3939037), the same construction as ismip6_gis_to_csv since 2026-12-03.
+# Time axis (2026-12-03): states on 1 January of each Year, as everywhere in
+# the app. AIS runs whose first projection value repeats the historical end
+# are moved back a year (as in ismip6_ais_to_csv); GIS projection entry k is
+# the end of 2015 + k, i.e. Year 2016 + k, so the runs end at Year 2101.
 # Experiments (Payne Sect. 3): 1 CNRM-CM6-1 SSP5-8.5, 2 CNRM-CM6-1 SSP1-2.6,
 # 3 UKESM1-0-LL, 4 CESM2, 5 CNRM-ESM2-1 (SSP5-8.5). AIS expB1-5 are the open
 # framework and expB6-10 standard (Table 1; VUB, standard 1-3 only, has
@@ -1356,6 +1447,11 @@ def load_payne2021(ice_sheet, ais_archive=None, gis_archive=None):
                 hp = os.path.join(cdir, f"hist_{fw}", f"computed_ivaf_AIS_{group}_{model}_hist_{fw}.nc")
                 if os.path.exists(hp):
                     hv, _, th = _payne2021_nc(hp, "ivaf")
+                    # Dating as data_loader.ismip6_ais_to_csv: where the first projection
+                    # value repeats the historical end state, the run is labelled a year
+                    # late, so drop the repeat and move it back a year.
+                    if np.isclose(ctrl[0], hv[-1], rtol=1e-12, atol=0) and np.isclose(proj[0], hv[-1] * rhoi / 1e12, rtol=1e-9, atol=0):
+                        t_proj, proj, payne = t_proj[1:] - 1, proj[1:], payne[1:]
                     t, mass = np.r_[th, t_proj], np.r_[hv * rhoi / 1e12, proj]
                     # control removed: the historical run (no control exists for it), then
                     # the published minus-control series continuing from its end
@@ -1379,13 +1475,16 @@ def load_payne2021(ice_sheet, ais_archive=None, gis_archive=None):
                 # Same annual steps and start; day counts can differ by calendar (UAF_PISM1)
                 assert len(tp) == len(tcf) and tp[0] == tcf[0], (n, tp[[0, -1]], tcf[[0, -1]])
                 ctrl = civ * crho / 1e12
-                proj = cr + (ctrl - ctrl[0])  # as data_loader.ismip6_gis_to_csv with remove_ctrl=False
-                proj_cr = cr  # the published, control-removed series
                 hf = glob.glob(os.path.join(gis_archive, group, model, "historical_05", f"scalars_mm_GIS_{group}_{model}_historical.nc"))[0]
                 hiv, hrho, _ = _payne2021_nc(hf, "ivaf")
                 hist = hiv * hrho / 1e12
-                hist = hist[:-1] - hist[-1]  # its last entry is the projection's first
-                t = np.r_[np.arange(2014 - len(hist) + 1, 2015), np.arange(2015, 2015 + len(proj))].astype(float)
+                # Dating as data_loader.ismip6_gis_to_csv: the historical run's last
+                # entry is the end of 2014 (2015.0), the projection's first the end of
+                # 2015 (2016.0); the control's change is counted from the historical end.
+                proj = cr + (ctrl - hist[-1])
+                proj_cr = cr  # the published, control-removed series
+                hist = hist - hist[-1]
+                t = np.r_[np.arange(2015 - len(hist) + 1, 2016), np.arange(2016, 2016 + len(proj))].astype(float)
                 mass = np.r_[hist, proj]
                 mass = mass - np.interp(2015, t, mass)
                 mass_cr = np.r_[hist, proj_cr]
@@ -1428,7 +1527,8 @@ def load_payne2021(ice_sheet, ais_archive=None, gis_archive=None):
 # Group names are "Seroussi2024-<lab>" so these configurations never pool
 # with Seroussi 2020's.
 #
-# dash_app's bundled CSV (2015-2100 projections with historical lead-ins):
+# dash_app's bundled CSV (projections from 2015 through Year 2101, i.e. the
+# end of 2100 on the app's 1-January axis, with historical lead-ins):
 #   load_seroussi2024_ais().to_csv(
 #       "dash_app/data/external_sources_seroussi2024_ais.csv.gz", index=False, compression="gzip")
 # ═════════════════════════════════════════════════════════════════════════
@@ -1438,7 +1538,7 @@ SEROUSSI2024_EXPS = ["expAE01", "expAE02", "expAE03", "expAE04", "expAE05", "exp
                      "expAE11", "expAE12", "expAE13", "expAE14"]  # expAE06/08/09 duplicate 05/03/04 to 2100
 
 
-def load_seroussi2024_ais(exps=SEROUSSI2024_EXPS, keep_through_year=2100):
+def load_seroussi2024_ais(exps=SEROUSSI2024_EXPS, keep_through_year=2101):
     """Seroussi et al. (2024)'s ISMIP6 Antarctica 2300 runs as a dataframe
     shaped like the other loaders: Year, Cumulative ice sheet mass change
     (Gt; the archive's ivaf, stored in Gt), Group ("Seroussi2024-<lab>"), Model (archive name
@@ -1508,6 +1608,11 @@ def load_seroussi2024_ais(exps=SEROUSSI2024_EXPS, keep_through_year=2100):
 # - 2005 is set to 0 and the decadal values are interpolated linearly to
 #   annual steps; 2005-2020 is therefore a straight line from the baseline,
 #   not a projection, but lets AR6 join the rate comparisons.
+# - Time axis (checked 2026-12-03): each value is FACTS's value for the
+#   target year Y (not a decadal mean), relative to a 1995-2014 baseline that
+#   FACTS implements as the single year 2005. Where inside year Y it falls
+#   isn't documented, so Y and 2005 are placed at the labelled year (as
+#   states on 1 January, the app's axis) -- uncertain by up to a year.
 # Conversion: mm GMSL x -362.5 Gt/mm (ice loss negative), as for Edwards.
 # ═════════════════════════════════════════════════════════════════════════
 

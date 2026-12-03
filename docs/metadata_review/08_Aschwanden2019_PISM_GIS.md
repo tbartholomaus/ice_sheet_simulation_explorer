@@ -160,3 +160,4 @@ What each decision weighed:
   - **Option A:** correct the comment and docstring of `load_aschwanden2022_gis()`. The "les" file holds real PISM runs of A19's ensemble, as archived with A&B22, and the GCM code order is confirmed by `pism-gris/stability/lhs_ensemble.py`. Function and file names stay as they are.
   - **Option B:** additionally rename the "2022" identifiers (`load_aschwanden2022_gis`, `external_sources_aschwanden2022_gis.csv.gz`, `aschwanden2022_gis` in `data.py`) to "2019".
   - Recommendation: **A**. The names don't reach the app's users, and renaming touches the data file and the notebook.
+  - **Later decision (user, 2026-12-03):** the loader is renamed `load_aschwanden2019_gis()`, and the variable holding its result is `aschwanden2019_gis` in `data.py` and the notebook. The bundled file `external_sources_aschwanden2022_gis.csv.gz` and the `ASCHWANDEN2022_*` download constants keep "2022", the year of the data archive.

@@ -444,7 +444,7 @@ Not available: AWI's EGU2020 slides on its ISMIP6 PISM setup (file over the fetc
 | ULB_fETISh_32km | Power law | Weertman | m = 2 | no | S20 C10; ABU | high |
 | UTAS_ElmerIce | Linear | Linear, inverted coefficient | m = 1 | no | S20 C11; GW | medium-high |
 | VUB_AISMPALEO | Budd | Weertman ∝ 1/height above buoyancy | not stated | yes (height above buoyancy) | S20 C12; S19; LAR | high |
-| VUW_PISM | Coulomb-limited | Pseudo-plastic, Mohr–Coulomb till | q = 0.75 | yes (till) | ABU (ARC-PISM) | medium |
+| VUW_PISM | Coulomb-limited | Pseudo-plastic, Mohr–Coulomb till | ~~q = 0.75~~ **q = 0.2** (superseded 2026-12-03: Golledge 2019's own PISM command line, OSF AIS-CTRL.nc, replaces ABUMIP's ARC-PISM value) | yes (till) | ~~ABU (ARC-PISM)~~ G19 OSF | medium |
 
 ---
 

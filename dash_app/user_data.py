@@ -19,8 +19,8 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 
-from analysis import TS_END_YEAR, TS_QUANTILES, stacked_rates, weighted_quantiles
-from data import YEAR_GRID, proj_start
+from analysis import TS_END_YEAR, TS_QUANTILES, end_minus_start, stacked_rates, weighted_quantiles
+from data import YEAR_GRID
 
 MAX_BYTES = 5_000_000
 # Uploaded values must be Gt. Antarctica holds ~2.7e7 Gt of ice and Greenland
@@ -133,14 +133,16 @@ def free_color(taken):
 
 
 def rates(u, lo, hi):
-    """Per-simulation rate (Gt/yr) over [lo, hi] inclusive -- the same
-    window rule analysis.run_rates applies to the bundled runs, computed by
+    """Per-simulation rate (Gt/yr) over the years lo..hi, i.e. points
+    lo <= year <= hi + 1 -- the same window rule analysis.run_rates applies
+    to the bundled runs (a value at year t is the state on 1 January of t),
+    computed by
     the same analysis.stacked_rates: each simulation's non-missing values are
     passed in as one run. Not cached -- uploads come with each request."""
     ok = np.isfinite(u.vals)
     sim = np.nonzero(ok)[0]  # simulation (row) of each non-missing value
     years = np.broadcast_to(u.years, u.vals.shape)[ok]
-    return stacked_rates(lo, hi, sim, years, u.vals[ok], len(u.vals))
+    return stacked_rates(lo, hi + 1, sim, years, u.vals[ok], len(u.vals))
 
 
 def _grid(u):
@@ -174,11 +176,7 @@ def timeseries(u, lo, hi):
 
 
 def change_2015_2100(u):
-    """Per-simulation 2015->2100 change (Gt), with the same 2016 fallback
-    baseline analysis.change_2015_2100 uses; NaN where unavailable."""
-    grid = _grid(u)
-    end = grid[:, 2100 - YEAR_GRID[0]]
-    base = grid[:, proj_start - YEAR_GRID[0]].copy()
-    missing = ~np.isfinite(base)
-    base[missing] = grid[missing, proj_start + 1 - YEAR_GRID[0]]
-    return end - base
+    """Per-simulation change over 2015-2100 (Gt), year 2101 minus year 2015
+    with the same fallbacks analysis.change_2015_2100 uses (end 2101, else 2100, else 2099)
+    (analysis.end_minus_start); NaN where unavailable."""
+    return end_minus_start(_grid(u))

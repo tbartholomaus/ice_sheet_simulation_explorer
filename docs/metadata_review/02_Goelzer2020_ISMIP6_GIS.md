@@ -96,7 +96,7 @@ Table A1 codes: DAv = data assimilation of velocity; DAs = of surface elevation;
 | UCIJPL-ISSM1 | HO → Higher-order | 0.5–30 → ≤5 | DAv 2007 (+50-yr relaxation) → DA | Not stated in Goelzer 2020; "data assimilation (Morlighem et al., 2010)"; the same group's ISSM inversions use a Budd law (LAR A8; N23/F23 follow the same method) | Budd (linear) | medium-high |
 | UCIJPL-ISSM2 | HO → Higher-order | 0.2–20 → ≤5 | DAv 2007 → DA | as ISSM1; moving front; ran in open format | Budd (linear) | medium-high |
 | VUB-GISM | HO → Higher-order ("SR HO"; F15: multilayer longitudinal-stress approximation, LMLa) | 5 → ≤5 | CYC/DAi 1990 → Hybrid (assimilation of observed thickness, Le clec'h et al. 2019) | Weertman sliding "extended with a multiplier", vb = SBL (AS/H) τb³ (F15 Eq. 1) | Budd (m = 3, ∝ 1/H) | medium-high |
-| VUW-PISM | HYB → Shallow | 2 → ≤5 | SP/NDs 2000 → Hybrid (D1) | Not stated in Goelzer 2020 (refers to Golledge et al. 2019); initMIP-Greenland ARC-PISM: "pseudo-plastic exponent q"; ABUMIP ARC-PISM: "Coulomb q = 0.75" | Coulomb-limited | medium |
+| VUW-PISM | HYB → Shallow | 2 → ≤5 | SP/NDs 2000 → Hybrid (D1) | Not stated in Goelzer 2020 (refers to Golledge et al. 2019); initMIP-Greenland ARC-PISM: "pseudo-plastic exponent q"; ABUMIP ARC-PISM: "Coulomb q = 0.75". **Superseded 2026-12-03:** q = 0.6 from Golledge 2019's own PISM command line (OSF GIS-CTRL.nc) | Coulomb-limited | medium |
 
 **Ocean forcing by configuration:** Standard for all, except **Open** for BGC-BISICLES, UAF-PISM2, UCIJPL-ISSM2 and VUW-PISM (Table 3 footnote 1).
 

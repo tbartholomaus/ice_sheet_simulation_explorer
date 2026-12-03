@@ -109,7 +109,8 @@ def test_run_rates_matches_linregress_on_bundled_data(lo, hi, ctrl):
     assert len(runs) == len(RUNS)
     out = A.run_rates(lo, hi, ctrl)
     assert out.shape == (len(RUNS),)
-    np.testing.assert_allclose(out, _linregress_slopes(runs, lo, hi), rtol=1e-9, atol=ATOL, equal_nan=True)
+    # The years lo..hi span the states at lo through hi + 1 (1-January axis).
+    np.testing.assert_allclose(out, _linregress_slopes(runs, lo, hi + 1), rtol=1e-9, atol=ATOL, equal_nan=True)
 
 
 

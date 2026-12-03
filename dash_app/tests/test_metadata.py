@@ -83,10 +83,29 @@ def test_ice_shelf_collapse_runs_are_excluded_from_bias():
     s20 = (RUNS["publication"] == PUBLICATION_LABEL["AIS"]).to_numpy()
     assert (collapse & s20).sum() == 14
     assert set(RUNS.loc[collapse & s20, "exp"]) == {"exp11", "exp12"}
-    # Elsewhere only Seroussi 2024's expAE11-14 impose collapse (its own test)
-    assert set(RUNS.loc[collapse, "publication"]) == {PUBLICATION_LABEL["AIS"], "Seroussi 2024 (ISMIP6 AIS 2300)"}
+    # Elsewhere Seroussi 2024's expAE11-14 (its own test) and Edwards 2021's
+    # Antarctic samples with the emulator's collapse switch on (below)
+    assert set(RUNS.loc[collapse, "publication"]) == {
+        PUBLICATION_LABEL["AIS"], "Seroussi 2024 (ISMIP6 AIS 2300)",
+        "Edwards 2021 (AIS Main)", "Edwards 2021 (AIS Risk Averse)"}
     assert not BIAS_ELIGIBLE[collapse].any()
     assert BIAS_ELIGIBLE[~collapse].all()
+
+
+def test_edwards2021_collapse_samples_are_flagged():
+    """Audit item XE2 (user decision 2026-12-03): a sample with emulandice's
+    collapse switch on in any Antarctic region is flagged, like ISMIP6
+    exp11/exp12. 60 of 500 Main samples per scenario have it off everywhere;
+    every Risk Averse sample has it on; Greenland has no switch."""
+    pub = RUNS["publication"]
+    col = RUNS["ice_shelf_fracture"].astype(bool)
+    assert col[pub == "Edwards 2021 (AIS Main)"].sum() == 2640
+    assert (~col[pub == "Edwards 2021 (AIS Main)"]).sum() == 360
+    assert col[pub == "Edwards 2021 (AIS Risk Averse)"].all()
+    assert not col[pub == "Edwards 2021 (GIS)"].any()
+    for p in ("Edwards 2021 (AIS Main)", "Edwards 2021 (AIS Risk Averse)"):
+        hov = RUNS.loc[pub == p, "hover"]
+        assert (hov.str.contains("Collapse regions: None") == ~col[pub == p]).all()
 
 
 # ── ISMIP6-AIS model classes (decisions 2026-11-23) ───────────────────────
@@ -429,9 +448,9 @@ def test_gis_high_retreat_sensitivity_loses_more_ice():
     and forcing, High (and Very high) runs lose more ice by 2100 than Low
     (Very low) ones."""
     d = pd.read_csv(os.path.join(os.path.dirname(M.META_DIR), "data", "external_sources_goelzer2025_gis.csv.gz"))
-    y = d[d["Year"].isin([2015, 2100])].pivot_table(index=["Group", "Model", "Exp"], columns="Year",
+    y = d[d["Year"].isin([2015, 2101])].pivot_table(index=["Group", "Model", "Exp"], columns="Year",
                                                      values="Cumulative ice sheet mass change (Gt)").reset_index()
-    y["loss"] = y[2015] - y[2100]
+    y["loss"] = y[2015] - y[2101]  # 1 Jan 2015 to the end of 2100
     y["forcing"] = y["Exp"].str.rsplit("_", n=1).str[0]
     y["level"] = [M.EXP_META[("Goelzer2025", "GIS", e)]["ocean_sensitivity"] for e in y["Exp"]]
     w = y.pivot_table(index=["Group", "Model", "forcing"], columns="level", values="loss")
@@ -648,12 +667,31 @@ def test_kept_minus_removed_is_the_shared_control():
 
 
 def test_control_removal_shifts_rates_as_measured():
-    """Median 2015-2023 rate of Seroussi 2020's runs: -41.0 Gt/yr kept, +13.8
-    removed (computed from the archive's raw and minus-control files when the
-    toggle was built); Golledge's Antarctic control gains ~350 Gt/yr (review 11)."""
+    """Median 2015-2023 rate of Seroussi 2020's runs: -37.8 Gt/yr kept, +14.3
+    removed (re-measured 2026-12-03 on the 1-January axis, states 2015.0 to
+    2024.0; it was -41.0 / +13.8 with the old window and dating); Golledge's
+    Antarctic control gains ~350 Gt/yr (review 11)."""
     pubs = RUNS["publication"].to_numpy()
     m = pubs == PUBLICATION_LABEL["AIS"]
-    assert np.isclose(np.nanmedian(A.run_rates(2015, 2023, "kept")[m]), -41.0, atol=0.1)
-    assert np.isclose(np.nanmedian(A.run_rates(2015, 2023, "removed")[m]), 13.8, atol=0.1)
+    assert np.isclose(np.nanmedian(A.run_rates(2015, 2023, "kept")[m]), -37.8, atol=0.1)
+    assert np.isclose(np.nanmedian(A.run_rates(2015, 2023, "removed")[m]), 14.3, atol=0.1)
     m = pubs == "Golledge 2019 (AIS)"
     assert 250 < np.nanmedian(A.run_rates(2015, 2023, "kept")[m] - A.run_rates(2015, 2023, "removed")[m]) < 450
+
+
+def test_change_2100_ends_at_2101_or_falls_back_one_or_two_years():
+    """The 2015-2100 change ends at Year 2101 (the end of 2100); runs whose
+    output stops earlier end at 2100 or, for ten Seroussi 2020 runs whose
+    projections begin with a copy of the 2015 state, 2099 (user decision
+    2026-12-03). The end is the same with the control kept or removed."""
+    from data import CTRL_OPTIONS, CUM, YEAR_GRID
+    end = A.END_OF_RUN
+    assert set(np.unique(end)) <= {-1, 2099, 2100, 2101}
+    r = RUNS.assign(end=end)
+    e99 = r[r["end"] == 2099]
+    assert len(e99) == 10 and set(e99["publication"]) == {PUBLICATION_LABEL["AIS"]}
+    assert set(e99["group"]) == {"UCIJPL", "UTAS"}
+    for c in CTRL_OPTIONS:  # every run with an end has its value there in both views
+        ok = end > 0
+        assert np.isfinite(CUM[c][np.flatnonzero(ok), end[ok] - YEAR_GRID[0]]).all()
+    assert (end[np.isfinite(A.CHANGE_2100["kept"])] > 0).all()  # every 2100 change has an end
