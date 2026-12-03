@@ -38,14 +38,14 @@ columns: `stress_balance_code` and `initialization_code` (the source's own codes
 `res_max_km` (the resolution bin is set from `res_min_km`), `initial_year`, `sliding_exponent`,
 `effective_pressure`, `sliding_law_confidence`, and the open/standard melt parameterizations.
 
-`review_status` is `reviewed`, `not yet reviewed`, or `not applicable` (emulators and assessments, which
-have no ice sheet model physics). For studies not yet reviewed, the `*_encoded` values are the encodings in
-use today, marked `(unreviewed)` or `Not yet reviewed` so they never pool with reviewed values; their
-`*_described` columns are filled in when the study is reviewed.
+`review_status` is `reviewed` or `not applicable` (the Edwards et al. 2021 emulator and the IPCC AR6
+assessment, which have no ice sheet model physics). Every ice sheet model study is now `reviewed`. The
+checks also allow `not yet reviewed`, for a study added before its review: its `*_encoded` values must then be
+marked `(unreviewed)` or `Not yet reviewed`, so they never pool with reviewed values.
 
 ## How the metadata was reviewed
 
-The metadata of each ice sheet model study has been reviewed twice:
+The metadata of each of the original ice sheet model studies has been reviewed twice:
 
 1. **A first, more cursory review**, carried out with an earlier version of a Claude model.
 2. **A second, detailed review in late November 2026**, carried out with Claude Opus 5.5. For this review the AI was
@@ -55,8 +55,9 @@ The metadata of each ice sheet model study has been reviewed twice:
    decision is recorded in the study's review report.
 
 The review reports below are the result of this November 2026 review. The Edwards et al. (2021) emulator and
-the IPCC AR6 assessment have no ice sheet model physics to classify, so their metadata is marked "Not
-applicable".
+the IPCC AR6 assessment have no ice sheet model physics to classify, so their model metadata is marked "Not
+applicable". Their experiment metadata (scenario, and AR6's confidence level and percentile) is recorded as the
+loaders write it and was not part of the detailed review.
 
 ## Review reports
 

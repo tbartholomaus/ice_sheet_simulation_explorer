@@ -6,6 +6,7 @@
 # experiment_columns.csv.
 # "Regional climate model" is not a Table 1 column: Seroussi et al. 2020 Sect. 2.2 states the atmospheric forcing
 # was derived from AOGCM output directly ("it was decided not to follow this approach ... but to use AOGCM outputs directly").
+# Reviewed 2026-11-23 (docs/metadata_review/01_Seroussi2020_ISMIP6_AIS.md, Sect. 2).
 Experiment,AOGCM,Scenario,Ocean forcing,Ocean sensitivity,Ice shelf fracture,Tier,Regional climate model
 exp01,NorESM1-M,RCP8.5,Open,Medium,No,Tier 1 (Core),None (AOGCM output used directly)
 exp02,MIROC-ESM-CHEM,RCP8.5,Open,Medium,No,Tier 1 (Core),None (AOGCM output used directly)

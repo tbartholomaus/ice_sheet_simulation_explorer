@@ -38,6 +38,12 @@ The app (`dash_app/`) is a single scrolling page with shared controls in a sideb
   classify, so they are marked "Not applicable".
 - **Units:** Gt of ice, or mm of sea-level equivalent.
 - **Observations:** IMBIE3 (through 2023) or IMBIE2 (through 2020).
+- **Control runs:** "No control subtracted" (the default) shows every study with its model drift included,
+  like the observations. "Control run subtracted, as published" shows Seroussi et al. 2020, Goelzer et al. 2020,
+  Payne et al. 2021 and Golledge et al. 2019 as their authors present them, with each run's unforced control run
+  subtracted to remove model drift. Seroussi et al. 2024, Coulon et al. 2024, Rahlves et al. 2025 and Goelzer et
+  al. 2025 don't subtract one, and DeConto and Pollard 2016, DeConto et al. 2021, Aschwanden et al. 2019,
+  Edwards et al. 2021 and AR6 have none; these are the same either way.
 
 It has four sections:
 
@@ -53,7 +59,8 @@ It has four sections:
    of this section.
 
 Large ensembles are weighted so that each study counts about as much as one ISMIP6 model configuration
-(one group/model pair; each model version counts on its own). That
+(one group/model pair of Seroussi et al. 2020 or Goelzer et al. 2020; each model version counts on its own).
+Seroussi et al. 2024 and Payne et al. 2021 (each ice sheet) are weighted as one study each. That
 keeps a 3,000-member emulator ensemble from swamping the dozen or so modeling groups behind each ISMIP6
 ensemble.
 
@@ -109,7 +116,7 @@ and where most of the analysis was first developed. It:
 
 - loads the ISMIP6 projections and IMBIE observations;
 - reproduces and extends the figures of Aschwanden et al. (2021);
-- includes interactive versions of the rate comparison;
+- includes interactive versions of the rate comparison, with the app's control-run toggle and study weighting;
 - fits ANOVA and regression models of simulation misfit against model characteristics;
 - compares the full-century Edwards et al. (2021) emulator projections with ISMIP6, checked against the
   paper's own published 2100 values.
@@ -122,15 +129,15 @@ plotly, statsmodels, xarray, netCDF4, h5py, requests and ipywidgets.
 
 | In the app | Source |
 |---|---|
-| Seroussi 2020 (ISMIP6 AIS) | Seroussi et al. (2020), *The Cryosphere* 14, 3033–3070, https://doi.org/10.5194/tc-14-3033-2020 |
-| Goelzer 2020 (ISMIP6 GIS) | Goelzer et al. (2020), *The Cryosphere* 14, 3071–3096, https://doi.org/10.5194/tc-14-3071-2020 |
+| Seroussi 2020 (ISMIP6 AIS) | Seroussi et al. (2020), *The Cryosphere* 14, 3033–3070, https://doi.org/10.5194/tc-14-3033-2020; computed scalars from https://doi.org/10.5281/zenodo.3940766, each projection joined to its historical run. "Control run subtracted, as published" uses the archive's minus-control series, as in the paper; "No control subtracted" (the default) the raw runs |
+| Goelzer 2020 (ISMIP6 GIS) | Goelzer et al. (2020), *The Cryosphere* 14, 3071–3096, https://doi.org/10.5194/tc-14-3071-2020; scalars from https://doi.org/10.5281/zenodo.3939037, each projection joined to its historical run. "Control run subtracted, as published" uses the archive's control-removed ("cr") series, as in the paper; "No control subtracted" (the default) adds the control back |
 | DeConto & Pollard 2016 | DeConto & Pollard (2016), *Nature* 531, 591–597, https://doi.org/10.1038/nature17145; time series from Data Set S1 of Kopp et al. (2017), *Earth's Future* 5, 1217–1233, https://doi.org/10.1002/2017EF000663 (CC BY-NC-ND 4.0; bundled unmodified). The 29-member ensemble with DP16's ocean-temperature correction (the "(BC)" rows: +3 °C in the Amundsen and Bellingshausen seas), i.e. DP16 as published; decadal values interpolated to annual |
-| Golledge 2019 (AIS / GIS) | Golledge et al. (2019), *Nature* 566, 65–72, https://doi.org/10.1038/s41586-019-0889-9; the author's OSF project https://osf.io/3edxf/ (no licence stated): the 8 Figure 2 series (RCP4.5/8.5, with and without meltwater feedback), published control-subtracted, with the control's mass above flotation (from the OSF control runs) added back; 5-yearly values interpolated to annual |
+| Golledge 2019 (AIS / GIS) | Golledge et al. (2019), *Nature* 566, 65–72, https://doi.org/10.1038/s41586-019-0889-9; the author's OSF project https://osf.io/3edxf/ (no licence stated): the 8 Figure 2 series (RCP4.5/8.5, with and without meltwater feedback), published control-subtracted, as shown with "Control run subtracted, as published"; for "No control subtracted" (the default), the control's mass above flotation (from the OSF control runs) is added back; 5-yearly values interpolated to annual |
 | Aschwanden 2019 | Aschwanden et al. (2019), *Science Advances* 5, eaav9396, https://doi.org/10.1126/sciadv.aav9396; ensemble as archived with Aschwanden & Brinkerhoff (2022), https://doi.org/10.18739/A2KW57K4R |
 | DeConto 2021 | DeConto et al. (2021), *Nature* 593, 83–89, https://doi.org/10.1038/s41586-021-03427-0; runs from the paper's Figure 1 source data (+1.5 °C, +2 °C, +3 °C and RCP8.5): the 109-member calibrated ensemble, whose members were selected partly by matching IMBIE's 1992–2017 Antarctic mass change |
-| Payne 2021 (ISMIP6 AIS / GIS, CMIP6) | Payne et al. (2021), *GRL* 48, e2020GL091741, https://doi.org/10.1029/2020GL091741; ISMIP6 runs forced by CMIP6 ESMs from https://doi.org/10.5281/zenodo.4498331 (CC BY 4.0), published control-subtracted; each configuration's control run (from the Seroussi 2020 and Goelzer 2020 archives) is added back and its historical run joined, as for the other ISMIP6 runs; weighted like ISMIP6 |
+| Payne 2021 (ISMIP6 AIS / GIS, CMIP6) | Payne et al. (2021), *GRL* 48, e2020GL091741, https://doi.org/10.1029/2020GL091741; ISMIP6 runs forced by CMIP6 ESMs from https://doi.org/10.5281/zenodo.4498331 (CC BY 4.0), published control-subtracted, as shown with "Control run subtracted, as published"; for "No control subtracted" (the default), each configuration's control run (from the Seroussi 2020 and Goelzer 2020 archives) is added back; historical runs joined; each ice sheet weighted as one study |
 | Coulon 2024 | Coulon et al. (2024), *The Cryosphere* 18, 653, https://doi.org/10.5194/tc-18-653-2024; runs from the Zenodo archive (https://doi.org/10.5281/zenodo.8398771): all 100 members, unweighted, 1950–2014 hindcast joined to the SSP5-8.5 projection |
-| Seroussi 2024 (ISMIP6 AIS 2300) | Seroussi et al. (2024), *Earth's Future* 12, e2024EF004561, https://doi.org/10.1029/2024EF004561; ISMIP6 Antarctica 2300 scalars from https://doi.org/10.5281/zenodo.10528582 (CC BY 4.0), 2015–2100 with each model's historical run; 43 model configurations, weighted like the other ISMIP6 ensembles |
+| Seroussi 2024 (ISMIP6 AIS 2300) | Seroussi et al. (2024), *Earth's Future* 12, e2024EF004561, https://doi.org/10.1029/2024EF004561; ISMIP6 Antarctica 2300 scalars from https://doi.org/10.5281/zenodo.10528582 (CC BY 4.0), 2015–2100 with each model's historical run; 43 model configurations, weighted as one study; no control subtracted (as in the paper) |
 | Rahlves 2025 | Rahlves et al. (2025), *The Cryosphere* 19, 1205, https://doi.org/10.5194/tc-19-1205-2025; runs from the NIRD archive (https://doi.org/10.11582/2024.00128) at 4 km: the ERA5-init and ESM-init branches (two model configurations), each historical run joined to its projections; control runs not included |
 | Goelzer 2025 (PROTECT GIS) | Goelzer et al. (2025), *The Cryosphere* 19, 6887, https://doi.org/10.5194/tc-19-6887-2025 |
 | Edwards 2021 (AIS Main, AIS Risk Averse, GIS) | Edwards et al. (2021), *Nature* 593, 74–82, https://doi.org/10.1038/s41586-021-03302-y; samples from https://github.com/tamsinedwards/emulandice |
@@ -139,10 +146,12 @@ plotly, statsmodels, xarray, netCDF4, h5py, requests and ipywidgets.
 | IMBIE2 observations | Otosaka et al. (2023), *Earth System Science Data* 15, 1597, https://doi.org/10.5194/essd-15-1597-2023 |
 
 **All simulated mass changes are ice mass above flotation**, the part of an ice sheet that changes sea level
-and that IMBIE's grounded-ice observations track. For ISMIP6 (both ice sheets) and Goelzer et al. (2025), mass
-is ice volume above flotation (`ivaf`) × each model's own ice density (`rhoi`, 900–918 kg/m³). Rahlves et al.
-(2025) provides mass above flotation directly. The studies published as sea-level contributions (Coulon,
-Edwards, DeConto, IPCC AR6) are converted to mass at 362.5 Gt per mm, the same factor used by ISMIP6 and IMBIE. Aschwanden
+and that IMBIE's grounded-ice observations track. For Seroussi et al. (2020), Goelzer et al. (2020), Payne et al.
+(2021, Greenland) and Goelzer et al. (2025), mass is ice volume above flotation (`ivaf`) × each model's own ice
+density (`rhoi`, 900–918 kg/m³). Seroussi et al. (2024) archives `ivaf` already in Gt, and Payne et al. (2021,
+Antarctica) archives `limnsw`, land ice mass not displacing seawater, in Gt. Rahlves et al. (2025) provides mass
+above flotation directly. The studies published as sea-level contributions (Coulon, Edwards, DeConto,
+Golledge, IPCC AR6) are converted to mass at 362.5 Gt per mm, the same factor used by ISMIP6 and IMBIE. Aschwanden
 et al. (2019) provides cumulative mass that its authors convert to sea level at the same factor.
 
 `utilities/external_sources.py` documents how each external dataset was obtained and processed, and

@@ -27,6 +27,9 @@ ICE_SHEET_AREA_M2 = {"AIS": 12.1e12, "GIS": 1.15e12}  # for area-normalizing AIS
 ICE_SHEETS = ["AIS", "GIS"]
 ICE_SHEET_NAMES = {"AIS": "Antarctic Ice Sheet", "GIS": "Greenland Ice Sheet"}
 MASS_COL = "Cumulative ice sheet mass change (Gt)"
+# The same series with the study's control run subtracted, for the studies that
+# subtract it in their own results (the "Control runs" toggle; see CTRL_REMOVED).
+CR_COL = "Cumulative ice sheet mass change, control removed (Gt)"
 
 
 def _load_imbie2026(region):
@@ -90,11 +93,12 @@ IMBIE = {
 # ─────────────────────────────────────────────────────────────────────────────
 # Simulation metadata lives in dash_app/metadata/ -- a <Study>_models.csv and
 # a <Study>_experiments.csv per study, plus encoding_rules.csv -- and is read
-# through metadata.py, which the notebook shares. ISMIP6-AIS (Seroussi et
-# al. 2020), ISMIP6-GIS (Goelzer et al. 2020) and PROTECT-GIS (Goelzer et al.
-# 2025) have been reviewed against
-# their papers and the wider literature; the other studies' encodings are logged as they are, marked "(unreviewed)"
-# / "Not yet reviewed", until each study is reviewed.
+# through metadata.py, which the notebook shares. Every ice sheet model study
+# has been reviewed against its paper and the wider literature
+# (docs/metadata_review/); the Edwards et al. (2021) emulator and the IPCC AR6
+# assessment are "Not applicable". A study added later and not yet reviewed
+# would be marked "(unreviewed)" / "Not yet reviewed" so it never pools with
+# reviewed values.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -125,6 +129,25 @@ ismip6_ais = _read_csv("ismip6_ais.csv.gz")
 ismip6_ais["IS"] = "AIS"
 ismip6_gis = _read_csv("ismip6_gis_ctrl.csv.gz")
 ismip6_gis["IS"] = "GIS"
+
+
+def _add_ctrl_removed(df, name):
+    """Attach CR_COL from the ISMIP6 control-removed build of the same runs
+    (utilities/data_loader.py, remove_ctrl=True: the archives' *_minus_ctrl_proj
+    files for Antarctica, the "cr" files for Greenland). Points the
+    control-removed archive lacks stay NaN (ULB fETISh's Year-2101 points: its
+    minus-control files end in 2100)."""
+    keys = ["Group", "Model", "Exp", "Year"]
+    cr = pd.read_csv(os.path.join(DATA_DIR, name)).rename(columns={MASS_COL: CR_COL})
+    for k in keys[:3]:
+        cr[k] = cr[k].astype(df[k].dtype)
+    out = df.merge(cr, on=keys, how="left", validate="one_to_one")
+    assert len(out) == len(df)
+    return out
+
+
+ismip6_ais = _add_ctrl_removed(ismip6_ais, "ismip6_ais_ctrl_removed.csv.gz")
+ismip6_gis = _add_ctrl_removed(ismip6_gis, "ismip6_gis_ctrl_removed.csv.gz")
 rahlves2025_gis = _read_csv("external_sources_rahlves2025_gis.csv.gz")
 coulon2024_ais = _read_csv("external_sources_coulon2024_ais.csv.gz")
 aschwanden2022_gis = _read_csv("external_sources_aschwanden2022_gis.csv.gz")
@@ -198,16 +221,16 @@ EXTRA_SOURCES = [
     {"label": "Aschwanden 2019", "df": aschwanden2022_gis, "color": "#5e3c99"},
     {"label": "DeConto 2021", "df": deconto2021_ais, "color": "#e6ab02"},
     # ISMIP6 CMIP6-forced runs (GRL 48, Aug 2021), one label per ice sheet as for
-    # Edwards and AR6, same color on both panels; weighted like ISMIP6
-    # (ISMIP6_STUDIES below). Color clears CIEDE2000 >= 20 against every other
-    # study (min 20.8).
+    # Edwards and AR6, same color on both panels; each label weighs as its own
+    # study (user decision, 2026-11-24). Color clears CIEDE2000 >= 20 against
+    # every other study (min 20.8).
     {"label": "Payne 2021 (ISMIP6 AIS, CMIP6)", "df": payne2021_ais, "color": "#66a61e"},
     {"label": "Payne 2021 (ISMIP6 GIS, CMIP6)", "df": payne2021_gis, "color": "#66a61e"},
     {"label": "Coulon 2024", "df": coulon2024_ais, "color": "#117733"},  # TC 18, 653 (Feb 2024)
     # ISMIP6 Antarctica 2300 (Earth's Future 12, Sep 2024), in publication order
-    # after the two 2020 ISMIP6 ensembles (user request, 2026-11-24). It's still
-    # weighted like ISMIP6 (ISMIP6_STUDIES below; decision S5). Its color clears
-    # CIEDE2000 >= 20 against every other study (min 20.6).
+    # after the two 2020 ISMIP6 ensembles (user request, 2026-11-24). It weighs
+    # as its own study (user decision, 2026-11-24, replacing decision S5). Its
+    # color clears CIEDE2000 >= 20 against every other study (min 20.6).
     {"label": "Seroussi 2024 (ISMIP6 AIS 2300)", "df": seroussi2024_ais, "color": "#d62728"},
     {"label": "Rahlves 2025", "df": rahlves2025_gis, "color": "#ff7f0e"},  # TC 19, 1205 (Mar 2025)
     {"label": "Goelzer 2025 (PROTECT GIS)", "df": goelzer2025_gis, "color": "#0072b2"},  # TC 19, 6887 (later 2025)
@@ -358,19 +381,23 @@ def _build_runs():
     sources = [(PUBLICATION_LABEL["AIS"], ismip6_ais), (PUBLICATION_LABEL["GIS"], ismip6_gis)]
     sources += [(s["label"], s["df"]) for s in EXTRA_SOURCES]
     keys = ["IS", "Group", "Model", "Exp"]
-    meta, years, vals = [], [], []
+    meta, years, vals, vals_cr = [], [], [], []
     for publication, df in sources:
-        df = df.loc[df[MASS_COL].notna(), keys + ["Year", MASS_COL]]
+        has_cr = publication in CTRL_REMOVED
+        assert has_cr == (CR_COL in df.columns), publication
+        df = df.loc[df[MASS_COL].notna(), keys + ["Year", MASS_COL] + ([CR_COL] if has_cr else [])]
         gid = df.groupby(keys, sort=False, observed=True).ngroup().to_numpy()
         yr = df["Year"].to_numpy(dtype=float)
         mv = df[MASS_COL].to_numpy(dtype=float)
+        cv = df[CR_COL].to_numpy(dtype=float) if has_cr else mv
         order = np.lexsort((yr, gid))
-        gid, yr, mv = gid[order], yr[order], mv[order]
+        gid, yr, mv, cv = gid[order], yr[order], mv[order], cv[order]
         bounds = np.flatnonzero(np.diff(gid)) + 1
         firsts = np.r_[0, bounds]
         key_rows = df[keys].astype(str).to_numpy()[order][firsts]
         years += np.split(yr, bounds)
         vals += np.split(mv, bounds)
+        vals_cr += np.split(cv, bounds)
         for ice_sheet, group, model, exp in key_rows:
             # Exact lookups only: a run without a metadata row is an error,
             # never a silent borrow from a similar-looking model.
@@ -385,22 +412,47 @@ def _build_runs():
             })
     runs = pd.DataFrame(meta)
     grid = np.arange(1950, 2102)
-    mat = np.full((len(runs), len(grid)), np.nan, dtype=np.float32)
-    for i, (y, v) in enumerate(zip(years, vals)):
-        whole = y == np.round(y)
-        idx = (y[whole] - grid[0]).astype(int)
-        ok = (idx >= 0) & (idx < len(grid))
-        mat[i, idx[ok]] = v[whole][ok]
-    return runs, years, vals, grid, mat
+    mats = []
+    for vv in (vals, vals_cr):
+        mat = np.full((len(runs), len(grid)), np.nan, dtype=np.float32)
+        for i, (y, v) in enumerate(zip(years, vv)):
+            whole = y == np.round(y)
+            idx = (y[whole] - grid[0]).astype(int)
+            ok = (idx >= 0) & (idx < len(grid))
+            mat[i, idx[ok]] = v[whole][ok]
+        mats.append(mat)
+    return runs, years, vals, vals_cr, grid, mats
 
 
-RUNS, RUN_YEARS, RUN_VALS, YEAR_GRID, CUM = _build_runs()
+# Studies whose own results subtract each run's control (unforced) run, i.e.
+# model drift: Seroussi et al. 2020 ("experiment minus ctrl_proj"), Goelzer
+# et al. 2020 ("corrected for model drift by subtracting"), Payne et al. 2021
+# (archived minus-control) and Golledge et al. 2019 ("bias-corrected using a
+# control run"). The "Control runs" toggle shows every study with no control
+# subtracted ("kept", the default; user decision 2026-12-03) or these studies
+# as published, control subtracted ("removed"). Seroussi 2024
+# ("we do not subtract results of the control run"), Rahlves 2025, Coulon 2024
+# and Goelzer 2025 don't subtract one; DeConto 2016/2021, Aschwanden 2019,
+# Edwards 2021 and AR6 have none. (User decision, 2026-11-24.)
+CTRL_REMOVED = {
+    "Seroussi 2020 (ISMIP6 AIS)", "Goelzer 2020 (ISMIP6 GIS)", "Payne 2021 (ISMIP6 AIS, CMIP6)",
+    "Payne 2021 (ISMIP6 GIS, CMIP6)", "Golledge 2019 (AIS)", "Golledge 2019 (GIS)",
+}
+CTRL_OPTIONS = ("kept", "removed")  # the toggle's values; "kept" is the default
+DEFAULT_CTRL = "kept"
+
+RUNS, RUN_YEARS, RUN_VALS_KEPT, RUN_VALS_CR, YEAR_GRID, (CUM_KEPT, CUM_CR) = _build_runs()
 # Runs have different time steps and spans, so rather than one small array
 # per run, every run's points are stacked end to end in run order, with
 # RUN_ID[k] naming the run (RUNS row) point k belongs to. Lets
 # analysis.run_rates fit all runs at once instead of looping over them.
 RUN_ID = np.repeat(np.arange(len(RUN_YEARS)), [len(y) for y in RUN_YEARS])
-RUN_YEARS, RUN_VALS = np.concatenate(RUN_YEARS), np.concatenate(RUN_VALS)
+RUN_YEARS = np.concatenate(RUN_YEARS)
+# Per toggle value: each run's stacked values and its integer-year matrix. For
+# studies outside CTRL_REMOVED both entries are the same series.
+RUN_VALS = {"kept": np.concatenate(RUN_VALS_KEPT), "removed": np.concatenate(RUN_VALS_CR)}
+CUM = {"kept": CUM_KEPT, "removed": CUM_CR}
+del RUN_VALS_KEPT, RUN_VALS_CR, CUM_KEPT, CUM_CR
 RUNS[COMPOSITE_DIM] = RUNS["scenario"].map(lambda s: SCENARIO_COMPOSITE.get(s, s))
 
 
@@ -414,7 +466,8 @@ def _edwards_baseline_2015():
     2015->2100 change start from 2015 like IMBIE and ISMIP6. Rates still come
     from RUN_VALS, i.e. the published years only."""
     rows = RUNS["publication"].astype(str).str.startswith("Edwards 2021").to_numpy()
-    CUM[rows, proj_start - YEAR_GRID[0]] = 0.0
+    for mat in CUM.values():
+        mat[rows, proj_start - YEAR_GRID[0]] = 0.0
 
 
 _edwards_baseline_2015()
@@ -431,10 +484,11 @@ import gc  # noqa: E402
 gc.collect()
 # ISMIP6 studies: each of their runs counts once in the weighting (every model
 # configuration counts on its own); any other study is scaled to weigh as one
-# typical ISMIP6 configuration (analysis.run_weights). ISMIP6 Antarctica 2300
-# is an ISMIP6 study (decision S5, docs/metadata_review/09_Seroussi2024_ISMIP6_AIS2300.md).
-ISMIP6_STUDIES = set(PUBLICATION_LABEL.values()) | {"Seroussi 2024 (ISMIP6 AIS 2300)", "Payne 2021 (ISMIP6 AIS, CMIP6)",
-                                                     "Payne 2021 (ISMIP6 GIS, CMIP6)"}
+# typical ISMIP6 configuration (analysis.run_weights). Only the two original
+# ISMIP6 ensembles count here: Seroussi 2024 (ISMIP6 Antarctica 2300) and Payne
+# 2021 (ISMIP6 CMIP6-forced) each weigh as their own study (user decision,
+# 2026-11-24, replacing decision S5 of docs/metadata_review/09_Seroussi2024_ISMIP6_AIS2300.md).
+ISMIP6_STUDIES = set(PUBLICATION_LABEL.values())
 IS_ISMIP6 = RUNS["publication"].isin(ISMIP6_STUDIES).to_numpy()
 # Runs that enter the bias analysis (rate bias, low-bias shares, ANOVA).
 # Imposed ice-shelf-collapse experiments (ISMIP6-AIS exp11/exp12) are left

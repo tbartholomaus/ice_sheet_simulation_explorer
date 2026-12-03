@@ -1252,11 +1252,12 @@ def load_golledge2019(keep_through_year=2100):
             cy, cm = ctrl[ice]
             dctrl = np.array([cm[list(cy).index(y)] for y in yrs]) - cm[list(cy).index(2000)]
             mass = -slc * 1000 * GT_PER_M_SLE + dctrl  # Gt, control restored
+            mass_cr = -slc * 1000 * GT_PER_M_SLE  # Gt, as published (control removed)
             years = np.arange(yrs.min(), min(yrs.max(), keep_through_year) + 1)
             exp = f"RCP{rcp}" + ("_MWA" if kind.startswith("MWA") else "")
             rows.append(pd.DataFrame({
                 "Year": years, "Cumulative ice sheet mass change (Gt)": np.interp(years, yrs, mass),
-                "Group": "Golledge2019", "Model": "PISM", "Exp": exp, "IS": ice,
+                "Cumulative ice sheet mass change, control removed (Gt)": np.interp(years, yrs, mass_cr), "Group": "Golledge2019", "Model": "PISM", "Exp": exp, "IS": ice,
             }))
     return pd.concat(rows, ignore_index=True)
 
@@ -1356,10 +1357,15 @@ def load_payne2021(ice_sheet, ais_archive=None, gis_archive=None):
                 if os.path.exists(hp):
                     hv, _, th = _payne2021_nc(hp, "ivaf")
                     t, mass = np.r_[th, t_proj], np.r_[hv * rhoi / 1e12, proj]
+                    # control removed: the historical run (no control exists for it), then
+                    # the published minus-control series continuing from its end
+                    mass_cr = np.r_[hv * rhoi / 1e12, hv[-1] * rhoi / 1e12 + payne]
                 else:
                     t, mass = t_proj, proj
+                    mass_cr = payne
                 at0 = np.flatnonzero(t == 2015)
                 mass = mass - (mass[at0[0]] if at0.size else mass[0])
+                mass_cr = mass_cr - (mass_cr[at0[0]] if at0.size else mass_cr[0])
                 exp = f"expB{num}"
             else:
                 m = re.match(r".*scalars_mm_cr_GIS_(.+)_expb(\d+)\.nc$", n)
@@ -1374,6 +1380,7 @@ def load_payne2021(ice_sheet, ais_archive=None, gis_archive=None):
                 assert len(tp) == len(tcf) and tp[0] == tcf[0], (n, tp[[0, -1]], tcf[[0, -1]])
                 ctrl = civ * crho / 1e12
                 proj = cr + (ctrl - ctrl[0])  # as data_loader.ismip6_gis_to_csv with remove_ctrl=False
+                proj_cr = cr  # the published, control-removed series
                 hf = glob.glob(os.path.join(gis_archive, group, model, "historical_05", f"scalars_mm_GIS_{group}_{model}_historical.nc"))[0]
                 hiv, hrho, _ = _payne2021_nc(hf, "ivaf")
                 hist = hiv * hrho / 1e12
@@ -1381,10 +1388,13 @@ def load_payne2021(ice_sheet, ais_archive=None, gis_archive=None):
                 t = np.r_[np.arange(2014 - len(hist) + 1, 2015), np.arange(2015, 2015 + len(proj))].astype(float)
                 mass = np.r_[hist, proj]
                 mass = mass - np.interp(2015, t, mass)
+                mass_cr = np.r_[hist, proj_cr]
+                mass_cr = mass_cr - np.interp(2015, t, mass_cr)
                 exp = f"expb{num:02d}"
             gcm, scen = PAYNE2021_EXPS[(num - 1) % 5 + 1]
             rows.append(pd.DataFrame({
-                "Year": t, "Cumulative ice sheet mass change (Gt)": mass, "Group": f"Payne2021-{group}",
+                "Year": t, "Cumulative ice sheet mass change (Gt)": mass, "Cumulative ice sheet mass change, control removed (Gt)": mass_cr,
+                "Group": f"Payne2021-{group}",
                 "Model": model, "Exp": exp, "IS": ice_sheet, "climate_model": gcm, "scenario": scen,
                 "protocol": f"{'open' if fw == 'open' else 'standard'} framework",
             }))

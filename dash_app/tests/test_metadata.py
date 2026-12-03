@@ -526,15 +526,20 @@ def test_seroussi2024_encodings():
     assert (e["ocean_forcing"], e["ocean_sensitivity"]) == ("Open", "Medium")  # PICO
 
 
-def test_seroussi2024_is_weighted_as_ismip6():
-    """Each configuration counts on its own (decision S5): every run weighs 1,
-    as for Seroussi 2020, while a non-ISMIP6 study weighs as one configuration."""
-    valid = (RUNS["ice_sheet"] == "AIS").to_numpy() & RUNS["publication"].isin(
-        [PUBLICATION_LABEL["AIS"], "Seroussi 2024 (ISMIP6 AIS 2300)", "Coulon 2024"]).to_numpy()
-    w = A.run_weights(valid)
-    assert np.allclose(w[S24.index], 1.0)
-    typical = (188 + 329) / (16 + 43)
-    assert np.isclose(w[(RUNS["publication"] == "Coulon 2024").to_numpy()].sum(), typical)
+def test_seroussi2024_and_payne2021_weigh_as_their_own_studies():
+    """User decision, 2026-11-24 (replacing decision S5): Seroussi 2024 and each
+    Payne 2021 label weigh as one study, i.e. as one typical configuration of
+    the original ISMIP6 ensemble (Seroussi 2020 / Goelzer 2020), like Coulon 2024."""
+    for ice, others in (("AIS", ["Seroussi 2024 (ISMIP6 AIS 2300)", "Payne 2021 (ISMIP6 AIS, CMIP6)", "Coulon 2024"]),
+                        ("GIS", ["Payne 2021 (ISMIP6 GIS, CMIP6)", "Rahlves 2025"])):
+        pubs = RUNS["publication"].to_numpy()
+        valid = (RUNS["ice_sheet"] == ice).to_numpy() & np.isin(pubs, [PUBLICATION_LABEL[ice]] + others)
+        w = A.run_weights(valid)
+        ism = valid & (pubs == PUBLICATION_LABEL[ice])
+        assert np.allclose(w[ism], 1.0)
+        typical = ism.sum() / RUNS.loc[ism, ["group", "model"]].drop_duplicates().shape[0]
+        for pub in others:
+            assert np.isclose(w[pubs == pub].sum(), typical), pub
 
 
 # ── Payne et al. 2021, ISMIP6 CMIP6-forced runs (review 10) ──────────────
@@ -565,13 +570,11 @@ def test_payne2021_reuses_the_2020_configurations():
     assert {"SICOPOLIS1", "SICOPOLIS2", "GRISLI", "GISM"} <= set(P21G["model"])
 
 
-def test_payne2021_controls_restored_and_weighted_as_ismip6():
+def test_payne2021_controls_restored():
     d = pd.read_csv(os.path.join(os.path.dirname(M.META_DIR), "data", "external_sources_payne2021.csv.gz"))
     at2015 = d[d["Year"] == 2015]["Cumulative ice sheet mass change (Gt)"]
     assert np.allclose(at2015, 0)  # rebased at 2015, like the app's ISMIP6 runs
     assert d.groupby(["IS", "Group", "Model", "Exp"])["Year"].min().min() < 2000  # historical runs joined
-    valid = RUNS["publication"].isin(["Payne 2021 (ISMIP6 AIS, CMIP6)", "Payne 2021 (ISMIP6 GIS, CMIP6)"]).to_numpy()
-    assert np.allclose(A.run_weights(valid)[valid], 1.0)
 
 
 # ── Golledge et al. 2019 (review 11) ─────────────────────────────────────
@@ -611,3 +614,46 @@ def test_golledge2019_control_restored():
         drift.setdefault(ice, []).append(run[2100] - pub[2100])
     for ice, v in drift.items():
         assert np.ptp(v) < 1e-6 and abs(v[0]) > 1000, (ice, v)  # identical, and not negligible
+
+
+# ── Control-run toggle (user decision, 2026-11-24) ───────────────────────
+
+def test_control_toggle_only_changes_studies_that_remove_their_control():
+    from data import CTRL_REMOVED, CUM, RUN_ID, RUN_VALS
+    pubs = RUNS["publication"].to_numpy()
+    assert CTRL_REMOVED == {PUBLICATION_LABEL["AIS"], PUBLICATION_LABEL["GIS"], "Payne 2021 (ISMIP6 AIS, CMIP6)",
+                            "Payne 2021 (ISMIP6 GIS, CMIP6)", "Golledge 2019 (AIS)", "Golledge 2019 (GIS)"}
+    same = ~np.isin(pubs, list(CTRL_REMOVED))
+    np.testing.assert_array_equal(CUM["kept"][same], CUM["removed"][same])
+    pt = same[RUN_ID]
+    np.testing.assert_array_equal(RUN_VALS["kept"][pt], RUN_VALS["removed"][pt])
+    for pub in CTRL_REMOVED:  # every run of these studies changes by 2100
+        m = pubs == pub
+        assert (np.abs(A.CHANGE_2100["kept"][m] - A.CHANGE_2100["removed"][m]) > 1).all(), pub
+
+
+def test_kept_minus_removed_is_the_shared_control():
+    """kept - removed, from 2015 to 2100, is the control run's own change, so
+    it's identical for every run that shares a control: same configuration
+    and ocean framework (ISMIP6, Payne), or same ice sheet (Golledge)."""
+    from data import CTRL_REMOVED
+    d = A.CHANGE_2100["kept"] - A.CHANGE_2100["removed"]
+    sel = RUNS["publication"].isin(CTRL_REMOVED).to_numpy() & np.isfinite(d)
+    g = RUNS[sel].assign(d=d[sel]).groupby(["publication", "group", "model", "ocean_forcing"], observed=True)["d"]
+    spread = (g.max() - g.min())
+    # Gt. The archives store ivaf (~2.6e16 m3 for Antarctica) as float32, a
+    # resolution of ~1.5 Gt, so separately computed files agree to a few Gt.
+    assert (spread < 3.0).all(), spread[spread >= 3.0]
+    assert len(spread) == 69 and (g.size() >= 2).sum() > 60
+
+
+def test_control_removal_shifts_rates_as_measured():
+    """Median 2015-2023 rate of Seroussi 2020's runs: -41.0 Gt/yr kept, +13.8
+    removed (computed from the archive's raw and minus-control files when the
+    toggle was built); Golledge's Antarctic control gains ~350 Gt/yr (review 11)."""
+    pubs = RUNS["publication"].to_numpy()
+    m = pubs == PUBLICATION_LABEL["AIS"]
+    assert np.isclose(np.nanmedian(A.run_rates(2015, 2023, "kept")[m]), -41.0, atol=0.1)
+    assert np.isclose(np.nanmedian(A.run_rates(2015, 2023, "removed")[m]), 13.8, atol=0.1)
+    m = pubs == "Golledge 2019 (AIS)"
+    assert 250 < np.nanmedian(A.run_rates(2015, 2023, "kept")[m] - A.run_rates(2015, 2023, "removed")[m]) < 450
