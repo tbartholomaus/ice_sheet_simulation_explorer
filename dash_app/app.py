@@ -34,7 +34,7 @@ import figures as F  # noqa: E402
 import user_data as U  # noqa: E402
 from data import (  # noqa: E402
     ANOVA_CHARACTERISTICS, BIAS_ELIGIBLE, COMPOSITE_DIM, DEFAULT_CTRL, DEFAULT_OBS, EMULATION_SOURCES, ICE_SHEET_AREA_M2, DIM_LABEL, GROUP_DIMENSIONS, OBS_PRODUCTS, RUNS, SOURCE_COLOR, SOURCE_DEFAULT_CHECKED,
-    SOURCE_LABELS,
+    SOURCE_LABELS, SOURCE_URL,
 )
 
 YEAR_MIN, MIN_YEAR_SPAN = 2000, 5
@@ -89,9 +89,15 @@ def _dim(value, collapse=False):
 def _source_options():
     """Studies checklist with two sub-headings. A Checklist can't hold
     headings, so each is a disabled option (its checkbox hidden in
-    style.css); its value never matches a study, so it can't affect a plot."""
+    style.css); its value never matches a study, so it can't affect a plot.
+    Each study's name is a link to its paper (new tab). A click on a link
+    inside a <label> doesn't toggle the label's checkbox, so only the
+    checkbox, the swatch and the space around them toggle it."""
     def study(s):
-        return {"label": html.Span([html.Span(className="swatch", style={"background": SOURCE_COLOR[s]}), s]), "value": s}
+        name = html.A(s, href=SOURCE_URL[s], target="_blank", rel="noopener noreferrer", className="source-link",
+                      title="Open the paper in a new tab")
+        return {"label": html.Span([html.Span(className="swatch", style={"background": SOURCE_COLOR[s]}), name]),
+                "value": s}
 
     def heading(text, key):
         return {"label": html.Span(text, className="sources-heading"), "value": f"__heading_{key}", "disabled": True}

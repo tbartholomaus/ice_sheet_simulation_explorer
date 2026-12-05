@@ -271,6 +271,31 @@ EMULATION_SOURCES = {"Edwards 2021 (AIS Main)", "Edwards 2021 (AIS Risk Averse)"
                      "IPCC AR6 (AIS)", "IPCC AR6 (GIS)"}
 assert SOURCE_LABELS[-len(EMULATION_SOURCES):] == [s for s in SOURCE_LABELS if s in EMULATION_SOURCES], \
     "emulation/synthesis studies must come last in EXTRA_SOURCES"
+# The paper behind each study, opened from its name in the sidebar. DOIs as in
+# the README's sources table; each checked 2026-12-04 against Crossref (title
+# and first author). AR6 links to WG1 Chapter 9.
+_DOI = {
+    "Seroussi 2020 (ISMIP6 AIS)": "10.5194/tc-14-3033-2020",
+    "Goelzer 2020 (ISMIP6 GIS)": "10.5194/tc-14-3071-2020",
+    "DeConto & Pollard 2016": "10.1038/nature17145",
+    "Golledge 2019 (AIS)": "10.1038/s41586-019-0889-9",
+    "Golledge 2019 (GIS)": "10.1038/s41586-019-0889-9",
+    "Aschwanden 2019": "10.1126/sciadv.aav9396",
+    "DeConto 2021": "10.1038/s41586-021-03427-0",
+    "Payne 2021 (ISMIP6 AIS, CMIP6)": "10.1029/2020GL091741",
+    "Payne 2021 (ISMIP6 GIS, CMIP6)": "10.1029/2020GL091741",
+    "Coulon 2024": "10.5194/tc-18-653-2024",
+    "Seroussi 2024 (ISMIP6 AIS 2300)": "10.1029/2024EF004561",
+    "Rahlves 2025": "10.5194/tc-19-1205-2025",
+    "Goelzer 2025 (PROTECT GIS)": "10.5194/tc-19-6887-2025",
+    "Edwards 2021 (AIS Main)": "10.1038/s41586-021-03302-y",
+    "Edwards 2021 (AIS Risk Averse)": "10.1038/s41586-021-03302-y",
+    "Edwards 2021 (GIS)": "10.1038/s41586-021-03302-y",
+    "IPCC AR6 (AIS)": "10.1017/9781009157896.011",
+    "IPCC AR6 (GIS)": "10.1017/9781009157896.011",
+}
+assert set(_DOI) == set(SOURCE_LABELS), "every study needs its paper's DOI"
+SOURCE_URL = {s: f"https://doi.org/{d}" for s, d in _DOI.items()}
 SOURCE_COLOR = {PUBLICATION_LABEL["AIS"]: ISMIP6_COLOR, PUBLICATION_LABEL["GIS"]: ISMIP6_COLOR,
                 **{s["label"]: s["color"] for s in EXTRA_SOURCES}}
 

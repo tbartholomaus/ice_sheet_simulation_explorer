@@ -34,3 +34,18 @@ def test_note_follows_the_observation_filter():
     # wouldn't have been drawn and isn't mentioned; 2000-2010 at 5 % it matches.
     assert _note([GOELZER2025], ["on"], (2015, 2023), 5) is None
     assert _note([GOELZER2025], ["on"], (2000, 2010), 5).startswith("Omitted (simulation ends before 2099): 1 of ")
+
+
+def test_each_study_name_links_to_its_paper_in_a_new_tab():
+    from data import SOURCE_LABELS, SOURCE_URL
+    links = {}
+    for opt in APP._source_options():
+        if opt["value"].startswith("__heading_"):
+            continue
+        swatch, name = opt["label"].children
+        assert "swatch" in swatch.className
+        links[opt["value"]] = name
+    assert set(links) == set(SOURCE_LABELS)
+    for s, a in links.items():
+        assert (a.children, a.href, a.target) == (s, SOURCE_URL[s], "_blank")
+        assert a.href.startswith("https://doi.org/10.")
