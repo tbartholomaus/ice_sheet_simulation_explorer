@@ -1597,10 +1597,21 @@ def load_seroussi2024_ais(exps=SEROUSSI2024_EXPS, keep_through_year=2101):
 # via HTTP range requests on the 890 MB zip (its central directory, then
 # each member), never the whole archive.
 #
-# Per user decisions (2026-10-09):
-# - Medium AND low confidence. Medium: SSP1-1.9, 1-2.6, 2-4.5, 3-7.0, 5-8.5.
-#   Low (adds marine ice cliff instability / expert judgement methods): only
-#   published for SSP1-2.6, 2-4.5, 5-8.5; labelled "SSPx-y.z (low confidence)".
+# Per user decisions (2026-10-09, revised 2026-12-16):
+# - Medium AND low confidence, shown in the app as separate studies per ice
+#   sheet ("IPCC AR6 (AIS med. conf.)", "IPCC AR6 (AIS low conf.)", and the
+#   same for GIS). Medium: SSP1-1.9, 1-2.6, 2-4.5, 3-7.0, 5-8.5. Low (a p-box
+#   that adds the Bamber et al. 2019 expert judgement and, for AIS, DeConto et
+#   al. 2021 MICI): SSP1-2.6 and SSP5-8.5 only, the two scenarios Chapter 9
+#   shows (Fig. 9.27, Tables 9.8, 9.9, 9.11). The data set also has a low-
+#   confidence SSP2-4.5 that the chapter never shows; its tails repeat
+#   SSP1-2.6's (the 2 degC expert judgement reused), so it is left out.
+#   Scenario labels are plain "SSPx-y.z": the study name carries the confidence.
+# - Checked 2026-12-16 against Chapter 9: the 2100 medians, 17-83% and 5-95%
+#   ranges round to Tables 9.2, 9.3 and 9.9 except two Antarctic medium-
+#   confidence upper tails, 0.01 m above the printed values (SSP5-8.5 83rd
+#   percentile 0.346 m vs 0.34; SSP1-2.6 95th 0.419 m vs 0.41). The data are
+#   kept as released; dash_app/tests/test_ar6.py holds the comparison.
 # - Each "run" is one quantile path (the 1st, 2nd, ..., 99th percentile
 #   traced across years), so the 99 paths sample each distribution evenly
 #   and medians/boxes reproduce the AR6 values. They are NOT physical
@@ -1614,15 +1625,23 @@ def load_seroussi2024_ais(exps=SEROUSSI2024_EXPS, keep_through_year=2101):
 #   isn't documented, so Y and 2005 are placed at the labelled year (as
 #   states on 1 January, the app's axis) -- uncertain by up to a year.
 # Conversion: mm GMSL x -362.5 Gt/mm (ice loss negative), as for Edwards.
+#
+# dash_app's bundled CSVs:
+#   load_ar6_icesheet("AIS").to_csv("dash_app/data/external_sources_ar6_ais.csv.gz", index=False, compression="gzip")
+#   load_ar6_icesheet("GIS").to_csv("dash_app/data/external_sources_ar6_gis.csv.gz", index=False, compression="gzip")
 # ═════════════════════════════════════════════════════════════════════════
 
 AR6_ZIP_URL = "https://zenodo.org/api/records/5914710/files/ar6.zip/content"
 AR6_SCENARIOS = {  # (ssp code, confidence) -> scenario label
     **{(s, "medium"): lab for s, lab in (("ssp119", "SSP1-1.9"), ("ssp126", "SSP1-2.6"), ("ssp245", "SSP2-4.5"),
                                          ("ssp370", "SSP3-7.0"), ("ssp585", "SSP5-8.5"))},
-    **{(s, "low"): f"{lab} (low confidence)" for s, lab in (("ssp126", "SSP1-2.6"), ("ssp245", "SSP2-4.5"),
-                                                            ("ssp585", "SSP5-8.5"))},
+    **{(s, "low"): lab for s, lab in (("ssp126", "SSP1-2.6"), ("ssp585", "SSP5-8.5"))},
 }
+
+
+def _ordinal(n):
+    """1 -> "1st", 2 -> "2nd", 11 -> "11th", 23 -> "23rd"."""
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 AR6_PERCENTILES = np.arange(1, 100)  # 1st..99th quantile paths
 AR6_BASE_YEAR = 2005
 AR6_CLIMATE_MODEL_LABEL = "AR6 emulated warming (no discrete GCM)"
@@ -1721,7 +1740,7 @@ def load_ar6_icesheet(ice_sheet, keep_through_year=2100):
                 "Group": "IPCCAR6", "Model": "FACTS", "Exp": exp, "IS": ice_sheet,
             }))
             meta.append({"Exp": exp, "climate_model": AR6_CLIMATE_MODEL_LABEL, "scenario": label,
-                         "protocol": f"AR6 {conf} confidence, {pct}th percentile path"})
+                         "protocol": f"AR6 {conf} confidence, {_ordinal(pct)} percentile path"})
     return pd.concat(rows, ignore_index=True).merge(pd.DataFrame(meta), on="Exp", how="left")
 
 

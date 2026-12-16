@@ -205,6 +205,17 @@ ar6_ais = _read_csv("external_sources_ar6_ais.csv.gz")
 ar6_gis = _read_csv("external_sources_ar6_gis.csv.gz")
 
 
+def _ar6_confidence(df, conf):
+    """AR6's medium- or low-confidence runs (Exp "<ssp>_<conf>_p<NN>"), each
+    shown as its own study."""
+    return df[df["Exp"].astype(str).str.contains(f"_{conf}_p")].reset_index(drop=True)
+
+
+ar6_ais_med, ar6_ais_low = _ar6_confidence(ar6_ais, "medium"), _ar6_confidence(ar6_ais, "low")
+ar6_gis_med, ar6_gis_low = _ar6_confidence(ar6_gis, "medium"), _ar6_confidence(ar6_gis, "low")
+del ar6_ais, ar6_gis
+
+
 # Colors (2026-10-09) were chosen to be clearly distinct for normal colour
 # vision (CIEDE2000 >= 20 between any two studies, including within each ice
 # sheet's panel); Edwards Main/GIS and AR6 AIS/GIS keep one color per study,
@@ -245,9 +256,15 @@ EXTRA_SOURCES = [
     {"label": "Edwards 2021 (GIS)", "df": edwards2021_gis, "color": "#e7298a"},
     # IPCC AR6 WG1 (2021) assessed projections, also not ice sheet model runs:
     # last, after Edwards. Each "run" is one percentile path (1st-99th) of the
-    # medium- or low-confidence distribution; see load_ar6_icesheet().
-    {"label": "IPCC AR6 (AIS)", "df": ar6_ais, "color": "#17becf"},
-    {"label": "IPCC AR6 (GIS)", "df": ar6_gis, "color": "#17becf"},
+    # medium- or low-confidence distribution; see load_ar6_icesheet(). The two
+    # confidences are separate studies, each weighing as one (user decision,
+    # 2026-12-16); low confidence holds SSP1-2.6 and SSP5-8.5 only. Low is a
+    # darker relative of medium's cyan, CIEDE2000 >= 20 against every study
+    # (min 21.1, vs. medium).
+    {"label": "IPCC AR6 (AIS med. conf.)", "df": ar6_ais_med, "color": "#17becf"},
+    {"label": "IPCC AR6 (AIS low conf.)", "df": ar6_ais_low, "color": "#007f7f"},
+    {"label": "IPCC AR6 (GIS med. conf.)", "df": ar6_gis_med, "color": "#17becf"},
+    {"label": "IPCC AR6 (GIS low conf.)", "df": ar6_gis_low, "color": "#007f7f"},
 ]
 
 for _src, _is in [
@@ -256,7 +273,8 @@ for _src, _is in [
     ("Rahlves 2025", "GIS"), ("Coulon 2024", "AIS"), ("Aschwanden 2019", "GIS"),
     ("Goelzer 2025 (PROTECT GIS)", "GIS"), ("Edwards 2021 (AIS Main)", "AIS"),
     ("Edwards 2021 (AIS Risk Averse)", "AIS"), ("Edwards 2021 (GIS)", "GIS"), ("DeConto & Pollard 2016", "AIS"),
-    ("DeConto 2021", "AIS"), ("IPCC AR6 (AIS)", "AIS"), ("IPCC AR6 (GIS)", "GIS"),
+    ("DeConto 2021", "AIS"), ("IPCC AR6 (AIS med. conf.)", "AIS"), ("IPCC AR6 (AIS low conf.)", "AIS"),
+    ("IPCC AR6 (GIS med. conf.)", "GIS"), ("IPCC AR6 (GIS low conf.)", "GIS"),
 ]:
     next(s for s in EXTRA_SOURCES if s["label"] == _src)["df"]["IS"] = _is
 
@@ -268,7 +286,8 @@ SOURCE_DEFAULT_CHECKED = [PUBLICATION_LABEL["AIS"], PUBLICATION_LABEL["GIS"]]
 # emulators and assessments. They're listed after the physics-based models,
 # under their own heading in the sidebar.
 EMULATION_SOURCES = {"Edwards 2021 (AIS Main)", "Edwards 2021 (AIS Risk Averse)", "Edwards 2021 (GIS)",
-                     "IPCC AR6 (AIS)", "IPCC AR6 (GIS)"}
+                     "IPCC AR6 (AIS med. conf.)", "IPCC AR6 (AIS low conf.)", "IPCC AR6 (GIS med. conf.)",
+                     "IPCC AR6 (GIS low conf.)"}
 assert SOURCE_LABELS[-len(EMULATION_SOURCES):] == [s for s in SOURCE_LABELS if s in EMULATION_SOURCES], \
     "emulation/synthesis studies must come last in EXTRA_SOURCES"
 # The paper behind each study, opened from its name in the sidebar. DOIs as in
@@ -291,8 +310,10 @@ _DOI = {
     "Edwards 2021 (AIS Main)": "10.1038/s41586-021-03302-y",
     "Edwards 2021 (AIS Risk Averse)": "10.1038/s41586-021-03302-y",
     "Edwards 2021 (GIS)": "10.1038/s41586-021-03302-y",
-    "IPCC AR6 (AIS)": "10.1017/9781009157896.011",
-    "IPCC AR6 (GIS)": "10.1017/9781009157896.011",
+    "IPCC AR6 (AIS med. conf.)": "10.1017/9781009157896.011",
+    "IPCC AR6 (AIS low conf.)": "10.1017/9781009157896.011",
+    "IPCC AR6 (GIS med. conf.)": "10.1017/9781009157896.011",
+    "IPCC AR6 (GIS low conf.)": "10.1017/9781009157896.011",
 }
 assert set(_DOI) == set(SOURCE_LABELS), "every study needs its paper's DOI"
 SOURCE_URL = {s: f"https://doi.org/{d}" for s, d in _DOI.items()}
@@ -501,7 +522,8 @@ RUNS[COMPOSITE_DIM] = RUNS["scenario"].map(lambda s: SCENARIO_COMPOSITE.get(s, s
 for _s in EXTRA_SOURCES:
     _s["df"] = None
 del ismip6_ais, ismip6_gis, rahlves2025_gis, coulon2024_ais, aschwanden2019_gis, goelzer2025_gis
-del edwards2021_ais, edwards2021_ais_risk, edwards2021_gis, deconto2016_ais, deconto2021_ais, seroussi2024_ais, ar6_ais, ar6_gis
+del edwards2021_ais, edwards2021_ais_risk, edwards2021_gis, deconto2016_ais, deconto2021_ais, seroussi2024_ais
+del ar6_ais_med, ar6_ais_low, ar6_gis_med, ar6_gis_low
 del payne2021_ais, payne2021_gis, golledge2019_ais, golledge2019_gis
 import gc  # noqa: E402
 gc.collect()
